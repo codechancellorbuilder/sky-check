@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's in the Sky Near Me?</title>
+
+<!-- ============================================================
+     WHAT'S IN THE SKY NEAR ME?  —  draft v1 (for line-by-line review)
+     ------------------------------------------------------------
+     The idea: you open this page, it works out where you are,
+     pulls live aircraft within 500 miles, ranks the top 3 most
+     likely to be the thing you can see or hear, and you tap the
+     card that matches. That tap IS the confirmation step.
+
+     There is NO build step and NO dependency beyond this file.
+     Open it in a browser straight from disk and it works
+     (the live feed in part 6 calls the relay at /api/nearby —
+     on disk it falls back to the sample aircraft).
+
+     The file has 6 parts, in order:
+       1. Styles (how it looks)
+       2. Page layout (the HTML you see)
+       3. Location cascade (where are you?)
+       4. Scoring / ranking (which plane is most likely yours?)
+       5. Cards + detail view (what you tap)
+       6. LIVE FEED (calls the relay, refreshes every 30 seconds)
+     ============================================================ -->
+
+<style>
+  /* ---------- 1. STYLES ---------- */
+  /* Plain, readable CSS. One font stack, one accent colour. */
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 16px;
+    line-height: 1.5;
+    color: #1a1a2e;
+    background: #f4f6fb;
+  }
+  h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 2px solid #dfe3ee; padding-bottom: 4px; }
+  .subtitle { color: #555; margin-top: 0; }
+
+  /* The "feed not connected" banner. Bright on purpose: it must
+     be impossible to mistake sample data for live data. */
+  .feed-banner {
+    background: #fff3cd;
+    border: 2px dashed #b58900;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 16px 0;
+    font-weight: 600;
+  }
+
+  /* Location box: shows where we think you are, and how sure we are. */
+  .location-box {
+    background: #fff;
+    border: 1px solid #dfe3ee;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 16px 0;
+  }
+  .confidence {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    background: #dfe3ee;
+  }
+  /* Confidence colours: green = exact, amber = good, red = rough. */
+  .confidence.high   { background: #c8e6c9; }
+  .confidence.medium { background: #ffe082; }
+  .confidence.low    { background: #ffcdd2; }
+
+  input, button {
+    font-size: 1rem;
+    padding: 8px 10px;
+    margin: 4px 4px 4px 0;
+    border-radius: 6px;
+    border: 1px solid #999;
+  }
+  button {
+    background: #1a1a2e;
+    color: #fff;
+    border: none;
+    cursor: pointer;
+  }
+  button.secondary { background: #fff; color: #1a1a2e; border: 1px solid #999; }
+
+  /* Aircraft cards. The top 3 are bigger; the full list is compact. */
+  .card {
+    background: #fff;
+    border: 1px solid #dfe3ee;
+    border-radius: 10px;
+    padding: 14px;
+    margin: 10px 0;
+    cursor: pointer;
+  }
+  .card:hover { border-color: #1a1a2e; }
+  .card.top3 { border: 2px solid #1a1a2e; }
+  .card h3 { margin: 0 0 4px 0; }
+  .card .where { font-size: 1.1rem; font-weight: 700; }
+  .card .why { color: #555; font-size: 0.95rem; }
+  .rank-badge {
+    display: inline-block;
+    background: #1a1a2e;
+    color: #fff;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    margin-right: 6px;
+  }
+  /* Emergency squawk: flagged loudly, but NEVER ranked up for it. */
+  .emergency-badge {
+    display: inline-block;
+    background: #c62828;
+    color: #fff;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+  .tag {
+    display: inline-block;
+    background: #e8eaf6;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.85rem;
+    margin-right: 4px;
+  }
+
+  /* Detail view: a simple overlay panel, not a new page. */
+  .detail-overlay {
+    display: none;                 /* hidden until a card is tapped */
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    padding: 20px;
+    overflow-y: auto;
+  }
+  .detail-panel {
+    background: #fff;
+    max-width: 560px;
+    margin: 40px auto;
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .detail-panel dl {
+    display: grid;
+    grid-template-columns: 140px 1fr;
+    gap: 4px 12px;
+  }
+  .detail-panel dt { font-weight: 700; color: #555; }
+  .detail-panel dd { margin: 0; }
+  .muted { color: #555; font-size: 0.95rem; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     2. PAGE LAYOUT
+     ============================================================ -->
+<h1>What's in the sky near me?</h1>
+<p class="subtitle">Hear something? See something? Tap the card that matches it.</p>
+
+<!-- FEED STATUS: visible on the page, not hidden in the code.
+     It starts as "connecting", then part 6 updates it to
+     "live" or "unavailable" once the relay answers. -->
+<div class="feed-banner" id="feedBanner">
+  Connecting to the live feed &mdash; showing sample aircraft until it answers.
+</div>
+
+<!-- LOCATION: filled in by the location cascade (part 3). -->
+<div class="location-box">
+  <div><strong>Your location:</strong> <span id="locationText">Not set yet.</span></div>
+  <div style="margin-top:6px;"><strong>Confidence:</strong>
+    <span class="confidence low" id="confidenceBadge">not set</span>
+    <span class="muted" id="confidenceNote"></span>
+  </div>
+  <div style="margin-top:10px;">
+    <button id="btnGps">Use my device location</button>
+    <input id="zipInput" type="text" inputmode="numeric" placeholder="ZIP code" size="8">
+    <button id="btnZip" class="secondary">Use ZIP</button>
+  </div>
+  <div>
+    <input id="placeInput" type="text" placeholder="Place name, e.g. Nashua, NH" size="28">
+    <button id="btnPlace" class="secondary">Use place</button>
+  </div>
+  <div>
+    <button id="btnHomeSave" class="secondary">Save this as home</button>
+    <button id="btnHomeUse" class="secondary">Use saved home</button>
+    <button id="btnIp" class="secondary">Use network location (approximate)</button>
+  </div>
+</div>
+
+<!-- TOP 3: the ranking result. These are the only cards most
+     visitors will ever need. -->
+<h2>Most likely what you're seeing &mdash; top 3</h2>
+<div id="top3"><p class="muted">Set a location above to rank aircraft.</p></div>
+
+<!-- FULL LIST: everything within 500 miles, nearest first.
+     Nothing is ever dropped for being far away. -->
+<h2>All aircraft within 500 miles &mdash; nearest first</h2>
+<div id="fullList"><p class="muted">No aircraft loaded yet.</p></div>
+
+<!-- POSITION UNKNOWN: aircraft the feed knows about but has no
+     position for. They can't be placed on a map, so they are
+     ranked on altitude and type only, and kept in their own group. -->
+<h2>Position unknown</h2>
+<p class="muted">Aircraft with no position. Ranked on altitude and type only &mdash;
+   we can't say where they are, so they never enter the top 3.</p>
+<div id="unknownList"><p class="muted">None.</p></div>
+
+<p class="muted" id="dataNote" style="margin-top:2rem;">
+  Distances are straight-line ("as the crow flies") miles from your location.
+  Aircraft data: sample data only until the live feed is connected.
+  Emergency squawks (7500 / 7600 / 7700) are flagged, never boosted.
+</p>
+
+<!-- DETAIL VIEW: opened when a visitor taps a card. -->
+<div class="detail-overlay" id="detailOverlay">
+  <div class="detail-panel">
+    <h2 id="detailTitle" style="margin-top:0;">Aircraft</h2>
+    <dl id="detailBody"></dl>
+    <p class="muted">You tapped this card because it matches what you see or hear.
+       That's the whole confirmation step &mdash; nothing else to do.</p>
+    <button id="btnCloseDetail">Close</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   3. LOCATION CASCADE
+   ---------------------------------------------------------------
+   Four ways to know where you are, tried in this order of trust:
+     1. Device location (browser GPS / Wi-Fi) — needs your permission.
+        Confidence: HIGH. Usually within a few hundred feet.
+     2. ZIP code you type in — looked up in a public place directory.
+        Confidence: MEDIUM. Good to a town, not a street.
+     3. A place you name, or your saved "home" anchor.
+        Confidence: MEDIUM. As good as the place you typed.
+     4. Network (IP) location — where your internet provider thinks
+        you are. Confidence: LOW. Often off by 50+ miles, and we
+        SAY so on the page instead of hiding it.
+   The visitor can also pick any step directly with the buttons
+   above — the cascade is the order we TRUST them, not a forced
+   sequence. Nothing here is sent anywhere except the public
+   lookup services named in the comments.
+   ================================================================ */
+
+// Where we think the visitor is. Starts empty.
+let myLocation = null;   // { lat, lon, label, confidence: "high"|"medium"|"low", note }
+
+// Show the current location + confidence on the page.
+function showLocation() {
+  document.getElementById("locationText").textContent =
+    myLocation ? myLocation.label + " (" + myLocation.lat.toFixed(4) + ", " + myLocation.lon.toFixed(4) + ")"
+               : "Not set yet.";
+  const badge = document.getElementById("confidenceBadge");
+  badge.textContent = myLocation ? myLocation.confidence : "not set";
+  badge.className = "confidence " + (myLocation ? myLocation.confidence : "low");
+  document.getElementById("confidenceNote").textContent = myLocation ? myLocation.note : "";
+  if (myLocation) { fetchLiveAircraft(); rankAndRender(); }   // new location -> fresh live data, then re-rank
+}
+
+// Step 1 — device location. The browser asks the visitor first;
+// if they say no, we simply fall through to the other options.
+function locateByDevice() {
+  if (!navigator.geolocation) { alert("This browser does not offer device location."); return; }
+  navigator.geolocation.getCurrentPosition(
+    function (pos) {
+      myLocation = {
+        lat: pos.coords.latitude, lon: pos.coords.longitude,
+        label: "Device location",
+        confidence: "high",
+        note: "GPS / Wi-Fi — usually within a few hundred feet."
+      };
+      showLocation();
+    },
+    function () { alert("Device location was not allowed. Try a ZIP code or a place name instead."); },
+    { timeout: 10000 }
+  );
+}
+
+// Steps 2 and 3 share one helper: look a piece of text up in
+// OpenStreetMap's public Nominatim directory (no key, no account).
+// It turns "03054" or "Nashua, NH" into latitude/longitude.
+function locateByText(query, confidence, note) {
+  const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(query);
+  fetch(url, { headers: { "Accept": "application/json" } })
+    .then(function (r) { return r.json(); })
+    .then(function (results) {
+      if (!results.length) { alert("Could not find that place. Check the spelling and try again."); return; }
+      myLocation = {
+        lat: parseFloat(results[0].lat), lon: parseFloat(results[0].lon),
+        label: results[0].display_name.split(",").slice(0, 2).join(","),
+        confidence: confidence, note: note
+      };
+      showLocation();
+    })
+    .catch(function () { alert("Place lookup failed (network error). Try again, or use device location."); });
+}
+
+// Step 4 — network location, LAST resort. ipapi.co is a free
+// service that guesses location from your internet address.
+// It is often off by 50+ miles, so the page labels it LOW.
+function locateByIp() {
+  fetch("https://ipapi.co/json/")
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.latitude) { alert("Network location did not return a position."); return; }
+      myLocation = {
+        lat: d.latitude, lon: d.longitude,
+        label: (d.city || "Unknown") + ", " + (d.region || ""),
+        confidence: "low",
+        note: "Approximate — network location is often off by 50+ miles."
+      };
+      showLocation();
+    })
+    .catch(function () { alert("Network location failed. Try a ZIP code or a place name instead."); });
+}
+
+// Saved home anchor: stored only in THIS browser (localStorage),
+// never sent to a server. "Save this as home" remembers the
+// current location; "Use saved home" brings it back.
+function saveHome() {
+  if (!myLocation) { alert("Set a location first, then save it as home."); return; }
+  localStorage.setItem("skyHome", JSON.stringify(myLocation));
+  alert("Home saved in this browser: " + myLocation.label);
+}
+function useHome() {
+  const saved = localStorage.getItem("skyHome");
+  if (!saved) { alert("No saved home yet. Set a location, then press 'Save this as home'."); return; }
+  myLocation = JSON.parse(saved);
+  myLocation.note = "Your saved home anchor.";
+  showLocation();
+}
+
+// Wire the buttons to the steps above.
+document.getElementById("btnGps").addEventListener("click", locateByDevice);
+document.getElementById("btnZip").addEventListener("click", function () {
+  const zip = document.getElementById("zipInput").value.trim();
+  if (zip) { locateByText(zip, "medium", "ZIP code — good to a town, not a street."); }
+});
+document.getElementById("btnPlace").addEventListener("click", function () {
+  const place = document.getElementById("placeInput").value.trim();
+  if (place) { locateByText(place, "medium", "Named place — as good as the name you typed."); }
+});
+document.getElementById("btnHomeSave").addEventListener("click", saveHome);
+document.getElementById("btnHomeUse").addEventListener("click", useHome);
+document.getElementById("btnIp").addEventListener("click", locateByIp);
+
+// On load: if a home anchor was saved before, use it straight away.
+// Otherwise the visitor picks a location, and the sample data below
+// waits until they do.
+(function initLocation() {
+  const saved = localStorage.getItem("skyHome");
+  if (saved) {
+    myLocation = JSON.parse(saved);
+    myLocation.note = "Your saved home anchor.";
+    showLocation();
+  }
+})();
+
+/* ================================================================
+   4. SCORING / RANKING — this IS the "high ranking"
+   ---------------------------------------------------------------
+   Every aircraft gets ONE score. Higher = more likely to be the
+   thing you can see or hear. The score has four parts:
+
+     a. CLOSER = MORE.  100 points at 0 miles, falling to 0 at
+        500 miles.  score += 100 * (1 - miles / 500)
+     b. LOWER = MORE.   100 points on the ground, falling to 0 at
+        40,000 ft. Low aircraft are louder and easier to see.
+        score += 100 * (1 - altitudeFt / 40000), never below 0.
+     c. LOUD BONUS, from the ADS-B category and aircraft type:
+          heavy airliner +25 · military +25 · helicopter +20
+          jet +10 · small propeller plane +0 (quiet, high, far)
+        (These are fixed numbers on purpose, so two visitors
+        ranking the same sky always get the same top 3.)
+     d. LANDING / TAKEOFF BONUS, +40 each, only when ALL of these
+        are true at once:
+          landing:  below 5,000 ft AND descending (falling faster
+                    than 500 ft/min) AND slower than 200 knots
+                    AND within 25 miles of a known airport.
+          takeoff:  below 5,000 ft AND climbing (rising faster
+                    than 500 ft/min) AND within 25 miles of a
+                    known airport.
+        A plane on final approach is low, loud, and slow — exactly
+        the one people look up at.
+
+   EMERGENCY SQUAWKS (7500 hijack / 7600 radio failure /
+   7700 general emergency) are FLAGGED with a red badge and add
+   ZERO points. An emergency is not "more likely to be yours";
+   it is just important to notice.
+
+   DISTANCE IS A SCORE, NEVER A FILTER. Nothing is dropped for
+   being far away: the full list below the top 3 shows every
+   aircraft within 500 miles, nearest first. Aircraft with no
+   position at all cannot be scored on distance, so they go in
+   their own group, ranked on altitude and type only.
+   ================================================================ */
+
+// Small starter list of airports near the user's home area, so the
+// landing/takeoff bonus can work. Latitude/longitude are public.
+// TODO (later): let the relay send the nearest airport instead,
+// so this list does not have to live in the page.
+const AIRPORTS = [
+  { name: "Manchester-Boston Regional (MHT)", lat: 42.9326, lon: -71.4357 },
+  { name: "Boston Logan (BOS)",               lat: 42.3656, lon: -71.0096 },
+  { name: "Portland Intl Jetport (PWM)",      lat: 43.6462, lon: -70.3093 },
+  { name: "Burlington Intl (BTV)",            lat: 44.4719, lon: -73.1533 },
+  { name: "Hanscom Field (BED)",              lat: 42.4700, lon: -71.2890 },
+  { name: "Nashua Airport (ASH)",             lat: 42.7818, lon: -71.5148 },
+  { name: "Lawrence Municipal (LWM)",         lat: 42.7171, lon: -71.1234 },
+  { name: "Worcester Regional (ORH)",         lat: 42.2673, lon: -71.8777 },
+];
+
+// Haversine formula: straight-line distance between two points on
+// Earth, in miles. Used ONLY for scoring and sorting — never to
+// throw an aircraft away.
+function haversineMiles(lat1, lon1, lat2, lon2) {
+  const R = 3958.8; // Earth's radius in miles
+  const toRad = function (d) { return d * Math.PI / 180; };
+  const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+          + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2))
+          * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// Compass bearing as a plain word: "northeast, about 12 miles".
+function compassWord(bearingDeg) {
+  const words = ["north", "northeast", "east", "southeast", "south",
+                 "southwest", "west", "northwest"];
+  return words[Math.round(bearingDeg / 45) % 8];
+}
+function bearingDegrees(lat1, lon1, lat2, lon2) {
+  const toRad = function (d) { return d * Math.PI / 180; };
+  const dLon = toRad(lon2 - lon1);
+  const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+  const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2))
+          - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+// Is this aircraft within `miles` of any airport in our list?
+// Returns the airport's name, or null.
+function nearAirport(lat, lon, miles) {
+  for (const ap of AIRPORTS) {
+    if (haversineMiles(lat, lon, ap.lat, ap.lon) <= miles) { return ap.name; }
+  }
+  return null;
+}
+
+// The loud bonus, from ADS-B category + aircraft type.
+function loudBonus(ac) {
+  const cat = (ac.category || "").toLowerCase();
+  const type = (ac.type || "").toLowerCase();
+  if (cat.includes("heavy"))     { return { points: 25, label: "heavy airliner" }; }
+  if (cat.includes("military"))  { return { points: 25, label: "military" }; }
+  if (cat.includes("helicopter") || type.includes("heli")) {
+    return { points: 20, label: "helicopter" };
+  }
+  if (cat.includes("jet") || type.includes("jet")) {
+    return { points: 10, label: "jet" };
+  }
+  return { points: 0, label: "" };
+}
+
+// Score one aircraft. Returns { score, reasons[] } where reasons
+// are short human-readable lines shown on the card ("why this one").
+function scoreAircraft(ac) {
+  const reasons = [];
+  let score = 0;
+
+  // (a) Closer = more. Only possible when we know the position
+  // and the distance has been worked out (rankAndRender does that).
+  if (ac.lat != null && ac.lon != null && ac.miles != null) {
+    const closeness = 100 * (1 - ac.miles / 500);
+    score += Math.max(0, closeness);
+    reasons.push("about " + Math.round(ac.miles) + " miles away");
+  }
+
+  // (b) Lower = more.
+  if (ac.altitudeFt != null) {
+    const lowness = 100 * (1 - ac.altitudeFt / 40000);
+    score += Math.max(0, lowness);
+    if (ac.altitudeFt < 5000) { reasons.push("low — " + ac.altitudeFt.toLocaleString() + " ft"); }
+  }
+
+  // (c) Loud bonus.
+  const loud = loudBonus(ac);
+  score += loud.points;
+  if (loud.label) { reasons.push(loud.label); }
+
+  // (d) Landing / takeoff bonus — only with a position, because
+  // "near an airport" needs one.
+  if (ac.lat != null && ac.lon != null && ac.altitudeFt != null && ac.altitudeFt < 5000) {
+    const airport = nearAirport(ac.lat, ac.lon, 25);
+    if (airport) {
+      if (ac.verticalRateFpm != null && ac.verticalRateFpm < -500 &&
+          ac.speedKt != null && ac.speedKt < 200) {
+        score += 40;
+        reasons.push("landing near " + airport);
+      } else if (ac.verticalRateFpm != null && ac.verticalRateFpm > 500) {
+        score += 40;
+        reasons.push("taking off near " + airport);
+      }
+    }
+  }
+
+  // Emergency squawk: flagged on the card, ZERO points. Deliberate.
+  return { score: score, reasons: reasons };
+}
+
+// Is this an emergency squawk? 7500 / 7600 / 7700.
+function isEmergency(ac) {
+  return ac.squawk === "7500" || ac.squawk === "7600" || ac.squawk === "7700";
+}
+
+/* ================================================================
+   5. CARDS + DETAIL VIEW
+   ---------------------------------------------------------------
+   - The top 3 cards are big and prominent.
+   - Tapping ANY card opens the full profile. That tap is the
+     whole confirmation step: the visitor is saying "this is the
+     one I see/hear". No form, no second screen.
+   - The full list stays sorted by distance, nearest first.
+   ================================================================ */
+
+// Turn one aircraft into a card (a <div> the visitor can tap).
+function makeCard(ac, rank) {
+  const card = document.createElement("div");
+  card.className = "card" + (rank <= 3 ? " top3" : "");
+
+  const title = document.createElement("h3");
+  if (rank <= 3) {
+    const badge = document.createElement("span");
+    badge.className = "rank-badge";
+    badge.textContent = "#" + rank;
+    title.appendChild(badge);
+  }
+  title.appendChild(document.createTextNode(ac.callsign || ac.registration || "Unknown aircraft"));
+  card.appendChild(title);
+
+  // "northeast, about 12 miles" — the line that lets a visitor
+  // match the card to the sky in front of them.
+  if (ac.lat != null && ac.lon != null) {
+    const where = document.createElement("div");
+    where.className = "where";
+    where.textContent = compassWord(bearingDegrees(myLocation.lat, myLocation.lon, ac.lat, ac.lon))
+      + ", about " + Math.round(ac.miles) + " miles";
+    card.appendChild(where);
+  } else {
+    const where = document.createElement("div");
+    where.className = "where";
+    where.textContent = "Position unknown";
+    card.appendChild(where);
+  }
+
+  const why = document.createElement("div");
+  why.className = "why";
+  const scored = scoreAircraft(ac);
+  why.textContent = scored.reasons.join(" · ") || "No ranking details available.";
+  card.appendChild(why);
+
+  // Tags: aircraft type, altitude, speed.
+  const tags = document.createElement("div");
+  tags.style.marginTop = "6px";
+  if (ac.type)          { tags.appendChild(makeTag(ac.type)); }
+  if (ac.altitudeFt != null) { tags.appendChild(makeTag(ac.altitudeFt.toLocaleString() + " ft")); }
+  if (ac.speedKt != null)    { tags.appendChild(makeTag(ac.speedKt + " kt")); }
+  if (isEmergency(ac)) {
+    const em = document.createElement("span");
+    em.className = "emergency-badge";
+    em.textContent = "EMERGENCY SQUAWK " + ac.squawk;
+    tags.appendChild(em);
+  }
+  card.appendChild(tags);
+
+  // The tap: open the full profile. That IS the confirmation.
+  card.addEventListener("click", function () { openDetail(ac); });
+  return card;
+}
+
+function makeTag(text) {
+  const t = document.createElement("span");
+  t.className = "tag";
+  t.textContent = text;
+  return t;
+}
+
+// Score everything, then draw the top 3, the full list, and the
+// position-unknown group.
+function rankAndRender() {
+  if (!myLocation) { return; }
+
+  // Attach distance + score to every aircraft that has a position.
+  const withPos = [], noPos = [];
+  for (const ac of aircraft) {
+    if (ac.lat != null && ac.lon != null) {
+      ac.miles = haversineMiles(myLocation.lat, myLocation.lon, ac.lat, ac.lon);
+      ac.scored = scoreAircraft(ac);
+      withPos.push(ac);
+    } else {
+      ac.miles = null;
+      ac.scored = scoreAircraft(ac);   // altitude + type only
+      noPos.push(ac);
+    }
+  }
+
+  // Top 3: highest score wins. Ties break toward nearer.
+  const ranked = withPos.slice().sort(function (a, b) {
+    return (b.scored.score - a.scored.score) || (a.miles - b.miles);
+  });
+
+  // Full list: nearest first (distance order, not score order).
+  const byDistance = withPos.slice().sort(function (a, b) { return a.miles - b.miles; });
+
+  // Position unknown: best score first (altitude + type only).
+  noPos.sort(function (a, b) { return b.scored.score - a.scored.score; });
+
+  const top3El = document.getElementById("top3");
+  top3El.innerHTML = "";
+  if (!ranked.length) { top3El.innerHTML = "<p class='muted'>No aircraft with positions right now.</p>"; }
+  ranked.slice(0, 3).forEach(function (ac, i) { top3El.appendChild(makeCard(ac, i + 1)); });
+
+  const fullEl = document.getElementById("fullList");
+  fullEl.innerHTML = "";
+  if (!byDistance.length) { fullEl.innerHTML = "<p class='muted'>No aircraft within 500 miles right now.</p>"; }
+  byDistance.forEach(function (ac) { fullEl.appendChild(makeCard(ac, 99)); });
+
+  const unkEl = document.getElementById("unknownList");
+  unkEl.innerHTML = "";
+  if (!noPos.length) { unkEl.innerHTML = "<p class='muted'>None.</p>"; }
+  noPos.forEach(function (ac) { unkEl.appendChild(makeCard(ac, 99)); });
+}
+
+// Full profile, opened by tapping a card.
+function openDetail(ac) {
+  document.getElementById("detailTitle").textContent =
+    ac.callsign || ac.registration || "Unknown aircraft";
+  const rows = [
+    ["Callsign", ac.callsign || "—"],
+    ["Registration", ac.registration || "—"],
+    ["Aircraft type", ac.type || "—"],
+    ["Category", ac.category || "—"],
+    ["Altitude", ac.altitudeFt != null ? ac.altitudeFt.toLocaleString() + " ft" : "—"],
+    ["Speed", ac.speedKt != null ? ac.speedKt + " knots" : "—"],
+    ["Climbing / descending",
+      ac.verticalRateFpm == null ? "—"
+      : (ac.verticalRateFpm > 0 ? "climbing " : ac.verticalRateFpm < 0 ? "descending " : "level ")
+        + Math.abs(ac.verticalRateFpm).toLocaleString() + " ft/min"],
+    ["Direction from you",
+      ac.lat != null ? compassWord(bearingDegrees(myLocation.lat, myLocation.lon, ac.lat, ac.lon))
+                       + ", about " + Math.round(ac.miles) + " miles" : "Position unknown"],
+    ["Squawk", ac.squawk || "—"],
+    ["Why it ranked here", (ac.scored ? ac.scored.reasons.join("; ") : "—") || "—"],
+    ["Rank score", ac.scored ? Math.round(ac.scored.score) + " points" : "—"],
+  ];
+  const body = document.getElementById("detailBody");
+  body.innerHTML = "";
+  rows.forEach(function (pair) {
+    const dt = document.createElement("dt"); dt.textContent = pair[0];
+    const dd = document.createElement("dd"); dd.textContent = pair[1];
+    body.appendChild(dt); body.appendChild(dd);
+  });
+  document.getElementById("detailOverlay").style.display = "block";
+}
+document.getElementById("btnCloseDetail").addEventListener("click", function () {
+  document.getElementById("detailOverlay").style.display = "none";
+});
+document.getElementById("detailOverlay").addEventListener("click", function (e) {
+  if (e.target === this) { this.style.display = "none"; }  // tap outside the panel to close
+});
+
+
+/* ================================================================
+   6. LIVE FEED — the relay is in the repo now
+   ---------------------------------------------------------------
+   The page calls OUR relay (netlify/functions/nearby.js), not
+   the feed directly — a browser is forbidden from calling the
+   free ADS-B feeds (no CORS headers), but the relay runs on
+   Netlify's servers and can. The relay answers:
+     { "aircraft": [ { "hex", "flight", "lat", "lon",
+       "alt_baro", "gs", "baro_rate", "squawk", "category",
+       "t", "r", ... } ], "count", "now", "cached" }
+   normaliseFeed() below translates feed names into the names
+   this page's scoring uses (flight->callsign, alt_baro->
+   altitudeFt, gs->speedKt, baro_rate->verticalRateFpm,
+   t->type, r->registration, category code->word).
+   If the relay can't be reached, the page keeps showing the
+   sample aircraft and says so in the banner — it never goes
+   blank. Refreshes every 30 seconds.
+   ================================================================ */
+
+// How often to re-ask the relay, in milliseconds.
+const FEED_REFRESH_MS = 30000;
+
+// Short names for aircraft types the feed reports (same table as
+// sky_check.py — add to it as you meet new types). Unknown codes
+// are shown as-is, e.g. "B738".
+const TYPE_NAMES = {
+  "A306": "Airbus A300-600",
+  "B752": "Boeing 757-200",
+  "B738": "Boeing 737-800",
+  "B739": "Boeing 737-900",
+  "B38M": "Boeing 737 MAX 8",
+  "B39M": "Boeing 737 MAX 9",
+  "A319": "Airbus A319",
+  "A320": "Airbus A320",
+  "A321": "Airbus A321",
+  "A21N": "Airbus A321neo",
+  "CRJ9": "Bombardier CRJ-900",
+  "E75L": "Embraer 175",
+  "B772": "Boeing 777-200",
+  "BCS3": "Airbus A220-300",
+  "P212": "Tecnam P2012 Traveller",
+};
+
+// The feed reports an ADS-B emitter category code (A0-A7, ...).
+// Translate it into the word this page's loud bonus looks for.
+// Returns null for surface vehicles (category B*) — they are on
+// the ground, not in the sky, so they are left out entirely.
+function categoryWord(code) {
+  const c = (code || "").toUpperCase();
+  if (c === "A5") { return "Heavy"; }       // over 300,000 lbs
+  if (c === "A7") { return "Helicopter"; }  // rotorcraft
+  if (c === "A3" || c === "A4") { return "Jet"; } // large airliners
+  if (c === "A6") { return "Jet"; }         // high-performance jets
+  if (c === "A1") { return "Light"; }
+  if (c === "A2") { return "Small"; }
+  if (c.charAt(0) === "B") { return null; } // surface vehicle — skip
+  return "";                                 // A0, C*, or unknown
+}
+
+// Translate one relay reply into this page's aircraft objects.
+function normaliseFeed(data) {
+  const list = (data && data.aircraft) || [];
+  const out = [];
+  for (const p of list) {
+    const cat = categoryWord(p.category);
+    if (cat === null) { continue; } // surface vehicle, not in the sky
+    // alt_baro is a number in feet, or the word "ground".
+    const alt = (typeof p.alt_baro === "number") ? p.alt_baro
+      : (p.alt_baro === "ground" ? 0 : null);
+    out.push({
+      hex: p.hex || null,
+      callsign: (p.flight || "").trim() || null,
+      registration: p.r || null,
+      type: TYPE_NAMES[p.t] || p.t || null,
+      category: cat,
+      lat: (p.lat != null ? p.lat : null),
+      lon: (p.lon != null ? p.lon : null),
+      altitudeFt: alt,
+      speedKt: (typeof p.gs === "number" ? p.gs : null),
+      verticalRateFpm: (typeof p.baro_rate === "number" ? p.baro_rate : null),
+      squawk: p.squawk != null ? String(p.squawk) : null,
+    });
+  }
+  return out;
+}
+
+// The banner at the top of the page: live, down, or waiting.
+function setFeedBanner(state, detail) {
+  const banner = document.getElementById("feedBanner");
+  const note = document.getElementById("dataNote");
+  if (state === "live") {
+    banner.style.background = "#c8e6c9";
+    banner.style.border = "2px solid #2e7d32";
+    banner.textContent = "Live feed connected — " + detail;
+    if (note) { note.textContent = "Aircraft data: live from adsb.lol (backup adsb.fi) via this site's relay. Emergency squawks (7500 / 7600 / 7700) are flagged, never boosted."; }
+  } else if (state === "down") {
+    banner.style.background = "#fff3cd";
+    banner.style.border = "2px dashed #b58900";
+    banner.textContent = "Live feed unavailable — showing sample aircraft. Will retry automatically.";
+    if (note) { note.textContent = "Aircraft data: sample data only — the live feed could not be reached. Emergency squawks (7500 / 7600 / 7700) are flagged, never boosted."; }
+  } else {
+    banner.style.background = "#fff3cd";
+    banner.style.border = "2px dashed #b58900";
+    banner.textContent = "Connecting to the live feed — showing sample aircraft until it answers.";
+  }
+}
+
+// Ask the relay for aircraft near the visitor, then re-rank.
+function fetchLiveAircraft() {
+  if (!myLocation) { return; } // no location yet — nothing to ask about
+  fetch("/api/nearby?lat=" + myLocation.lat + "&lon=" + myLocation.lon)
+    .then(function (r) {
+      if (!r.ok) { throw new Error("relay answered " + r.status); }
+      return r.json();
+    })
+    .then(function (data) {
+      aircraft = normaliseFeed(data);
+      const when = new Date(data.now || Date.now());
+      const time = when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      setFeedBanner("live", data.count + " aircraft within 500 miles, updated " + time + ".");
+      rankAndRender();
+    })
+    .catch(function (err) {
+      console.log("Live feed failed: " + err.message + " — keeping sample data.");
+      setFeedBanner("down");
+      rankAndRender(); // still render, so the page never goes blank
+    });
+}
+
+// SAMPLE AIRCRAFT — fallback only, shown until the first live
+// reply arrives (or if the relay can't be reached). Positions
+// are around Nashua/Manchester NH so the ranking can be checked
+// by eye: a low helicopter nearby should beat a high jet far
+// away; the landing airliner near Manchester should rank high;
+// the aircraft with no position must land in its own group.
+const SAMPLE_AIRCRAFT = [
+  // Low helicopter, close — should rank near the top (low + loud).
+  { callsign: "GUARD21", registration: "N721NG", type: "UH-60 Black Hawk",
+    category: "Military", lat: 42.85, lon: -71.55, altitudeFt: 1200,
+    speedKt: 110, verticalRateFpm: 0, squawk: "1200" },
+  // Airliner on final approach to Manchester — low, descending,
+  // slow, near an airport: landing bonus.
+  { callsign: "SWA1842", registration: "N8652A", type: "Boeing 737-800",
+    category: "Heavy", lat: 42.95, lon: -71.42, altitudeFt: 2800,
+    speedKt: 165, verticalRateFpm: -950, squawk: "1200" },
+  // High jet, far away — should rank low despite being a jet.
+  { callsign: "DAL456", registration: "N374DA", type: "Airbus A321",
+    category: "Jet", lat: 43.60, lon: -70.20, altitudeFt: 36000,
+    speedKt: 450, verticalRateFpm: 0, squawk: "1200" },
+  // Small propeller plane, medium height, medium distance.
+  { callsign: "N12345", registration: "N12345", type: "Cessna 172",
+    category: "Light", lat: 42.70, lon: -71.90, altitudeFt: 5500,
+    speedKt: 105, verticalRateFpm: 200, squawk: "1200" },
+  // Emergency squawk — flagged red, ZERO extra points.
+  { callsign: "JBU77", registration: "N957JB", type: "Airbus A320",
+    category: "Jet", lat: 42.60, lon: -71.10, altitudeFt: 14000,
+    speedKt: 320, verticalRateFpm: 0, squawk: "7700" },
+  // No position at all — belongs in the "position unknown" group.
+  { callsign: "UAL902", registration: "N26960", type: "Boeing 777-200",
+    category: "Heavy", lat: null, lon: null, altitudeFt: 8000,
+    speedKt: null, verticalRateFpm: null, squawk: "1200" },
+];
+
+// The working list. Starts as the sample data; the live feed
+// replaces it wholesale on the first good reply.
+let aircraft = SAMPLE_AIRCRAFT.slice();
+
+// Start: ask the relay now, then every 30 seconds. If no
+// location is set yet, fetchLiveAircraft() does nothing and the
+// sample data stands until one is picked.
+setFeedBanner("waiting");
+fetchLiveAircraft();
+setInterval(fetchLiveAircraft, FEED_REFRESH_MS);
+if (myLocation) { rankAndRender(); }
+</script>
+</body>
+</html>
