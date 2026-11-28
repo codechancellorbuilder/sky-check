@@ -1,0 +1,13 @@
+# Netlify config for the sky relay.
+# - functions: where the relay code lives.
+# - redirects: lets the page call /api/nearby?... and have Netlify hand it
+#   to the function at /.netlify/functions/nearby (the address the page
+#   sketch in sky-page-v1/index.html expects).
+
+[build]
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/:splat"
+  status = 200
