@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>What's in the Sky Near Me?</title>
+<meta property="og:title" content="What's in the Sky Near Me?">
+<meta property="og:description" content="Hear a plane overhead? This page finds your location, checks live flight data, and tells you which aircraft you're most likely hearing — no account, no app.">
+<meta property="og:type" content="website">
+<!-- Per-aircraft preview cards (a different title/image for each
+     shared plane) need server-side rendering: the preview is built
+     by the service fetching the link, and a static file can't change
+     its meta tags per visitor. The deep link ?plane=... still works
+     — it opens the shared aircraft on the page itself. -->
 
 <!-- ============================================================
      WHAT'S IN THE SKY NEAR ME?  —  draft v2 (adds aircraft photos in the detail view)
@@ -26,6 +34,11 @@
        5. Cards + detail view (what you tap)
        6. LIVE FEED (calls the relay, refreshes every 30 seconds)
        7. AIRCRAFT PHOTOS (detail view only — Wikimedia Commons)
+
+     Nov 29, 2026 additions: one-tap GPS start, hero answer card,
+     share links (?plane=), smarter photo fallback (Commons best-of
+     + Wikipedia article photo), loudness hints, list filters, and
+     a radar sky map with a rotating sweep.
      ============================================================ -->
 
 <style>
@@ -40,9 +53,9 @@
     color: #1a1a2e;
     background: #f4f6fb;
   }
-  h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
+  h1 { font-size: 1.6rem; margin-bottom: 0.2rem; text-align: center; }
   h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 2px solid #dfe3ee; padding-bottom: 4px; }
-  .subtitle { color: #555; margin-top: 0; }
+  .subtitle { color: #555; margin-top: 0; text-align: center; }
 
   /* The "feed not connected" banner. Bright on purpose: it must
      be impossible to mistake sample data for live data. */
@@ -63,6 +76,8 @@
     padding: 12px;
     margin: 16px 0;
   }
+  /* Step numbers for the three location options (1. device, 2. place, 3. ZIP). */
+  .step-num { font-weight: 700; margin-right: 6px; }
   .confidence {
     display: inline-block;
     padding: 2px 10px;
@@ -134,6 +149,23 @@
     margin-right: 4px;
   }
 
+  /* Hero answer: the #1 card IS the answer, so it is bigger. */
+  .card.hero {
+    border: 3px solid #1a1a2e;
+    background: #eef2ff;
+    padding: 20px;
+  }
+  .card.hero h3 { font-size: 1.35rem; }
+  .card.hero .where { font-size: 1.25rem; }
+  .hero-lead { font-weight: 700; margin-bottom: 4px; }
+
+  /* Loudness tag: amber, so it reads as an estimate, not a fact. */
+  .tag.loud { background: #fff3cd; border: 1px solid #b58900; }
+
+  /* Filter buttons: the active one looks pressed (dark). */
+  .filter-bar { margin: 16px 0 0 0; }
+  .filter-btn.active { background: #1a1a2e; color: #fff; border: 1px solid #1a1a2e; }
+
   /* Detail view: a simple overlay panel, not a new page. */
   .detail-overlay {
     display: none;                 /* hidden until a card is tapped */
@@ -198,25 +230,49 @@
     <span class="muted" id="confidenceNote"></span>
   </div>
   <div style="margin-top:10px;">
+    <span class="step-num">1.</span>
     <button id="btnGps">Use my device location</button>
-    <input id="zipInput" type="text" inputmode="numeric" placeholder="ZIP code" size="8">
-    <button id="btnZip" class="secondary">Use ZIP</button>
   </div>
   <div>
+    <span class="step-num">2.</span>
     <input id="placeInput" type="text" placeholder="Place name, e.g. Nashua, NH" size="28">
-    <button id="btnPlace" class="secondary">Use place</button>
   </div>
+  <div>
+    <span class="step-num">3.</span>
+    <input id="zipInput" type="text" inputmode="numeric" placeholder="ZIP code" size="8">
+  </div>
+  <div class="muted" style="margin-top:6px;">Type a ZIP code or place, then press Enter.</div>
   <div>
     <button id="btnHomeSave" class="secondary">Save this as home</button>
     <button id="btnHomeUse" class="secondary">Use saved home</button>
     <button id="btnIp" class="secondary">Use network location (approximate)</button>
   </div>
 </div>
+<p class="muted" id="autoGpsNote" style="display:none;">Couldn't get your device location automatically — pick a ZIP or place below.</p>
+
+<!-- FILTERS: narrow the lists and the map. The position-unknown
+     group has no position to map, so it is never filtered. -->
+<div class="filter-bar" id="filterBar">
+  <button class="filter-btn active" data-filter="all">All</button>
+  <button class="filter-btn secondary" data-filter="jets">Jets only</button>
+  <button class="filter-btn secondary" data-filter="helis">Helicopters only</button>
+  <button class="filter-btn secondary" data-filter="low">Low only (under 5,000 ft)</button>
+</div>
 
 <!-- TOP 3: the ranking result. These are the only cards most
      visitors will ever need. -->
 <h2>Most likely what you're seeing &mdash; top 3</h2>
 <div id="top3"><p class="muted">Set a location above to rank aircraft.</p></div>
+<p class="muted" id="planeNote" style="display:none;"></p>
+
+<!-- SKY MAP: a radar-style plot, not a street map. You are at
+     the centre; rings are 10, 25 and 50 miles. Dots are aircraft
+     plotted by bearing and distance; the sweep goes round once
+     every ~6 seconds and dots light up as it passes over them.
+     Tap a dot to see that aircraft. -->
+<h2>Sky map</h2>
+<canvas id="skyMap" width="640" height="640" style="width:100%;max-width:320px;height:auto;display:block;margin:0 auto;background:#0b1e33;border-radius:12px;"></canvas>
+<p class="muted">You are at the centre. Rings are 10, 25 and 50 miles. Tap a dot to open that aircraft. Dots light up as the radar sweep passes over them.</p>
 
 <!-- FULL LIST: everything within 500 miles, nearest first.
      Nothing is ever dropped for being far away. -->
@@ -245,6 +301,8 @@
     <dl id="detailBody"></dl>
     <p class="muted">You tapped this card because it matches what you see or hear.
        That's the whole confirmation step &mdash; nothing else to do.</p>
+    <button id="btnSharePlane" class="secondary">Share this aircraft</button>
+    <span class="muted" id="shareNote" style="display:none;margin-left:8px;">Link copied</span>
     <button id="btnCloseDetail">Close</button>
   </div>
 </div>
@@ -273,6 +331,29 @@
 
 // Where we think the visitor is. Starts empty.
 let myLocation = null;   // { lat, lon, label, confidence: "high"|"medium"|"low", note }
+
+// --- NEW STATE (Nov 29, 2026) ---
+// Declared here, at the top of the script, because rankAndRender
+// can run during page load (saved home / auto GPS) — before code
+// further down the file has executed. `let` bindings further down
+// would still be uninitialised then, so these live up here.
+let activeFilter = "all";        // "all" | "jets" | "helis" | "low"
+let pendingPlaneLink = null;     // ?plane= value from the URL, until it is found
+let planeLinkDone = false;       // true once the deep link has been handled
+let feedSettled = false;         // true once the relay has answered (or failed)
+let currentDetailAc = null;      // aircraft shown in the detail panel now
+let mapDots = [];                // sky-map dots, rebuilt on every render
+let sweepAngle = 0;              // radar sweep angle, radians (0 = north)
+
+// Deep link: read ?plane=<callsign-or-hex> from the URL now, so it
+// is ready before the first render. Matching is case-insensitive
+// and ignores spaces; callsign first, then hex (see matchPlaneLink).
+(function readPlaneLink() {
+  try {
+    const q = new URLSearchParams(window.location.search).get("plane");
+    if (q && q.trim()) { pendingPlaneLink = q.trim(); }
+  } catch (e) { /* no URL to read — deep links simply don't apply */ }
+})();
 
 // Show the current location + confidence on the page.
 function showLocation() {
@@ -388,29 +469,64 @@ function useHome() {
   showLocation();
 }
 
-// Wire the buttons to the steps above.
+// Wire the buttons to the steps above. ZIP and place have no
+// buttons any more — Enter in the box runs the lookup directly.
 document.getElementById("btnGps").addEventListener("click", locateByDevice);
-document.getElementById("btnZip").addEventListener("click", function () {
-  const zip = document.getElementById("zipInput").value.trim();
-  if (zip) { locateByText(zip, "medium", "ZIP code — good to a town, not a street."); }
+document.getElementById("zipInput").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const zip = document.getElementById("zipInput").value.trim();
+    if (zip) { locateByText(zip, "medium", "ZIP code — good to a town, not a street."); }
+  }
 });
-document.getElementById("btnPlace").addEventListener("click", function () {
-  const place = document.getElementById("placeInput").value.trim();
-  if (place) { locateByText(place, "medium", "Named place — as good as the name you typed."); }
+document.getElementById("placeInput").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const place = document.getElementById("placeInput").value.trim();
+    if (place) { locateByText(place, "medium", "Named place — as good as the name you typed."); }
+  }
 });
 document.getElementById("btnHomeSave").addEventListener("click", saveHome);
 document.getElementById("btnHomeUse").addEventListener("click", useHome);
 document.getElementById("btnIp").addEventListener("click", locateByIp);
 
-// On load: if a home anchor was saved before, use it straight away.
-// Otherwise the visitor picks a location, and the sample data below
-// waits until they do.
+// On load: if a home anchor was saved before, use it straight away
+// and do NOT prompt for GPS. Otherwise try device GPS once,
+// automatically — one-tap start. If GPS is denied, unavailable or
+// times out, fail SILENTLY: no alert on load, the manual buttons
+// stay as they are, and a short note appears under the location box.
 (function initLocation() {
   const saved = localStorage.getItem("skyHome");
   if (saved) {
     myLocation = JSON.parse(saved);
     myLocation.note = "Your saved home anchor.";
-    showLocation();
+    // Defer one tick: showLocation -> rankAndRender reads the
+    // aircraft list, which is only set up at the end of this
+    // script. Calling it right now, mid-parse, would fail.
+    setTimeout(showLocation, 0);
+    return;
+  }
+  if (!navigator.geolocation) { return; }  // nothing to try — manual buttons stay
+  try {
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        myLocation = {
+          lat: pos.coords.latitude, lon: pos.coords.longitude,
+          label: "Device location",
+          confidence: "high",
+          note: "GPS / Wi-Fi — usually within a few hundred feet."
+        };
+        showLocation();
+      },
+      function () {
+        const n = document.getElementById("autoGpsNote");
+        if (n) { n.style.display = "block"; }
+      },
+      { timeout: 10000 }
+    );
+  } catch (e) {
+    const n = document.getElementById("autoGpsNote");
+    if (n) { n.style.display = "block"; }
   }
 })();
 
@@ -566,6 +682,51 @@ function scoreAircraft(ac) {
   return { score: score, reasons: reasons };
 }
 
+// LOUDNESS HINT — a rough guess at how loud this aircraft sounds
+// from the ground. It is NOT a measurement, and it is NOT part of
+// the rank score (the score is untouched by this function).
+// The rule, in plain words:
+//   - What you hear depends mostly on how close the plane really
+//     is (slant distance: ground distance and height combined),
+//     and partly on what it is. Heavy airliners, military
+//     aircraft and helicopters are louder than jets, and jets are
+//     louder than small propeller planes.
+//   - VERY LOUD: low (under ~5,000 ft) and close (under ~10 miles),
+//     or a loud type (heavy / military / helicopter) low and
+//     fairly close (under ~15 miles).
+//   - LITTLE/NO SOUND: high (over ~20,000 ft) or far (over
+//     ~60 miles) — unless a loud type is low, which still carries.
+//   - AUDIBLE: everything in between.
+//   - No position? Judge on altitude + type only — there is no
+//     distance to use.
+function loudnessHint(ac) {
+  const alt = ac.altitudeFt;
+  const miles = (ac.miles != null) ? ac.miles : null;
+  const cat = (ac.category || "").toLowerCase();
+  const type = (ac.type || "").toLowerCase();
+  const loudType = cat.includes("heavy") || cat.includes("military")
+    || cat.includes("helicopter") || type.includes("heli");
+  // Slant distance in miles: ground distance and height combined.
+  let slant = null;
+  if (miles != null) {
+    const heightMiles = (alt != null) ? alt / 5280 : 0;
+    slant = Math.sqrt(miles * miles + heightMiles * heightMiles);
+  }
+  // No position: altitude + type only.
+  if (slant == null) {
+    if (alt != null && alt < 5000 && loudType) { return "Very loud"; }
+    if (alt != null && alt > 20000) { return "Little/no sound"; }
+    return "Audible";
+  }
+  // Very loud: low and close, or a loud type low and fairly close.
+  if (alt != null && alt < 5000 && slant < 10) { return "Very loud"; }
+  if (loudType && alt != null && alt < 5000 && slant < 15) { return "Very loud"; }
+  // Little/no sound: high, or far (unless a loud type is low).
+  if (alt != null && alt > 20000) { return "Little/no sound"; }
+  if (slant > 60 && !(loudType && alt != null && alt < 5000)) { return "Little/no sound"; }
+  return "Audible";
+}
+
 // Is this an emergency squawk? 7500 / 7600 / 7700.
 function isEmergency(ac) {
   return ac.squawk === "7500" || ac.squawk === "7600" || ac.squawk === "7700";
@@ -584,7 +745,16 @@ function isEmergency(ac) {
 // Turn one aircraft into a card (a <div> the visitor can tap).
 function makeCard(ac, rank) {
   const card = document.createElement("div");
-  card.className = "card" + (rank <= 3 ? " top3" : "");
+  card.className = "card" + (rank <= 3 ? " top3" : "") + (rank === 1 ? " hero" : "");
+
+  // Hero answer: the #1 card opens with the plain-language answer,
+  // and the aircraft's name follows in the title right below it.
+  if (rank === 1) {
+    const lead = document.createElement("div");
+    lead.className = "hero-lead";
+    lead.textContent = "The plane you're most likely hearing is…";
+    card.appendChild(lead);
+  }
 
   const title = document.createElement("h3");
   if (rank <= 3) {
@@ -623,6 +793,9 @@ function makeCard(ac, rank) {
   if (ac.type)          { tags.appendChild(makeTag(ac.type)); }
   if (ac.altitudeFt != null) { tags.appendChild(makeTag(ac.altitudeFt.toLocaleString() + " ft")); }
   if (ac.speedKt != null)    { tags.appendChild(makeTag(ac.speedKt + " kt")); }
+  const loudTag = makeTag("Loudness: " + loudnessHint(ac) + " (rough guess)");
+  loudTag.className = "tag loud";
+  tags.appendChild(loudTag);
   if (isEmergency(ac)) {
     const em = document.createElement("span");
     em.className = "emergency-badge";
@@ -663,34 +836,45 @@ function rankAndRender() {
   }
 
   // Top 3: highest score wins. Ties break toward nearer.
-  const ranked = withPos.slice().sort(function (a, b) {
+  // The active filter applies here and to the full list below;
+  // the position-unknown group is never filtered (no position).
+  const ranked = withPos.filter(passesFilter).slice().sort(function (a, b) {
     return (b.scored.score - a.scored.score) || (a.miles - b.miles);
   });
 
   // Full list: nearest first (distance order, not score order).
-  const byDistance = withPos.slice().sort(function (a, b) { return a.miles - b.miles; });
+  const byDistance = withPos.filter(passesFilter).slice().sort(function (a, b) { return a.miles - b.miles; });
 
   // Position unknown: best score first (altitude + type only).
   noPos.sort(function (a, b) { return b.scored.score - a.scored.score; });
 
   const top3El = document.getElementById("top3");
   top3El.innerHTML = "";
-  if (!ranked.length) { top3El.innerHTML = "<p class='muted'>No aircraft with positions right now.</p>"; }
+  if (!ranked.length) { top3El.innerHTML = "<p class='muted'>" + (activeFilter === "all" ? "No aircraft with positions right now." : "No aircraft match this filter right now.") + "</p>"; }
   ranked.slice(0, 3).forEach(function (ac, i) { top3El.appendChild(makeCard(ac, i + 1)); });
 
   const fullEl = document.getElementById("fullList");
   fullEl.innerHTML = "";
-  if (!byDistance.length) { fullEl.innerHTML = "<p class='muted'>No aircraft within 500 miles right now.</p>"; }
+  if (!byDistance.length) { fullEl.innerHTML = "<p class='muted'>" + (activeFilter === "all" ? "No aircraft within 500 miles right now." : "No aircraft match this filter right now.") + "</p>"; }
   byDistance.forEach(function (ac) { fullEl.appendChild(makeCard(ac, 99)); });
 
   const unkEl = document.getElementById("unknownList");
   unkEl.innerHTML = "";
   if (!noPos.length) { unkEl.innerHTML = "<p class='muted'>None.</p>"; }
   noPos.forEach(function (ac) { unkEl.appendChild(makeCard(ac, 99)); });
+
+  // Re-draw the sky map from the same data, and handle a deep
+  // link (?plane=...) once there is a ranking to search.
+  buildMapDots(withPos);
+  drawSkyMap();
+  tryPlaneLink();
 }
 
 // Full profile, opened by tapping a card.
 function openDetail(ac) {
+  currentDetailAc = ac;  // for the "Share this aircraft" button
+  const shareNote = document.getElementById("shareNote");
+  if (shareNote) { shareNote.style.display = "none"; }
   document.getElementById("detailTitle").textContent =
     ac.callsign || ac.registration || "Unknown aircraft";
   const rows = [
@@ -707,6 +891,7 @@ function openDetail(ac) {
     ["Direction from you",
       ac.lat != null ? compassWord(bearingDegrees(myLocation.lat, myLocation.lon, ac.lat, ac.lon))
                        + ", about " + Math.round(ac.miles) + " miles" : "Position unknown"],
+    ["Loudness", loudnessHint(ac) + " (rough guess — not measured)"],
     ["Squawk", ac.squawk || "—"],
     ["Why it ranked here", (ac.scored ? ac.scored.reasons.join("; ") : "—") || "—"],
     ["Rank score", ac.scored ? Math.round(ac.scored.score) + " points" : "—"],
@@ -724,9 +909,307 @@ function openDetail(ac) {
 document.getElementById("btnCloseDetail").addEventListener("click", function () {
   document.getElementById("detailOverlay").style.display = "none";
 });
+
+// "Share this aircraft": copy a deep link (?plane=<callsign>)
+// for the aircraft in the panel now. Falls back to a hidden
+// text box + copy command where the clipboard API is missing.
+document.getElementById("btnSharePlane").addEventListener("click", function () {
+  if (!currentDetailAc) { return; }
+  const key = currentDetailAc.callsign || currentDetailAc.hex || "";
+  if (!key) { return; }
+  const url = window.location.href.split("?")[0].split("#")[0]
+    + "?plane=" + encodeURIComponent(key);
+  const note = document.getElementById("shareNote");
+  function done() {
+    if (note) {
+      note.style.display = "inline";
+      setTimeout(function () { note.style.display = "none"; }, 2000);
+    }
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(done).catch(function () {
+      fallbackCopy(url); done();
+    });
+  } else {
+    fallbackCopy(url); done();
+  }
+});
+function fallbackCopy(text) {
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  } catch (e) { /* clipboard unavailable — the link stays visible in the address bar */ }
+}
 document.getElementById("detailOverlay").addEventListener("click", function (e) {
   if (e.target === this) { this.style.display = "none"; }  // tap outside the panel to close
 });
+
+
+/* ================================================================
+   5c. FILTERS, SKY MAP, SHARE LINKS + DEEP LINKS (Nov 29, 2026)
+   ---------------------------------------------------------------
+   - Filters narrow the top 3, the full list and the map dots.
+     The position-unknown group is never filtered (no position).
+   - The sky map is a radar-style plot drawn on a <canvas>: you
+     at the centre, rings at 10 / 25 / 50 miles, dots by bearing
+     (0° = up = north) and distance (50 miles = the edge). A
+     sweep goes round once every ~6 seconds; dots light up as it
+     passes over them. Tapping a dot opens that aircraft.
+   - Deep links: ?plane=<callsign-or-hex> opens that aircraft's
+     detail panel once the first ranking exists.
+   ================================================================ */
+
+// Is this aircraft a jet? Airliners (category Jet or Heavy) and
+// business/military jets by ICAO type code. Turboprops, pistons,
+// helicopters, gliders and balloons are not jets.
+function isJet(ac) {
+  const cat = (ac.category || "").toLowerCase();
+  const type = (ac.type || "").toLowerCase();
+  const code = (ac.typeCode || "").toUpperCase();
+  if (cat.includes("jet") || cat.includes("heavy")) { return true; }
+  if (type.includes("jet")) { return true; }
+  return /^(B7|A3|A32|A34|A35|A38|BCS|E1|E29|CRJ|MD|DC|F16|F35|C17|K35|P8|GLF|GLEX|GL5T|CL30|FA7X|F2TH|C56X|C680|C750)/.test(code);
+}
+
+// Is this aircraft a helicopter? Same test the loud bonus uses,
+// plus known helicopter type names and codes (the sample data
+// calls its Black Hawk "Military", so the name has to count).
+function isHeli(ac) {
+  const cat = (ac.category || "").toLowerCase();
+  const type = (ac.type || "").toLowerCase();
+  const code = (ac.typeCode || "").toUpperCase();
+  if (cat.includes("helicopter") || cat.includes("rotorcraft")) { return true; }
+  if (type.includes("heli") || type.includes("black hawk") || type.includes("rotorcraft")) { return true; }
+  return ["H60", "UH60", "B407", "B206", "EC35", "EC45", "AS50", "R44"].indexOf(code) !== -1;
+}
+
+// Does this aircraft pass the active filter?
+function passesFilter(ac) {
+  if (activeFilter === "all") { return true; }
+  if (activeFilter === "jets") { return isJet(ac); }
+  if (activeFilter === "helis") { return isHeli(ac); }
+  if (activeFilter === "low") { return ac.altitudeFt != null && ac.altitudeFt < 5000; }
+  return true;
+}
+
+// Switch filter, highlight the active button, re-draw everything.
+function setFilter(value) {
+  activeFilter = value;
+  const bar = document.getElementById("filterBar");
+  if (bar) {
+    const btns = bar.querySelectorAll(".filter-btn");
+    for (const b of btns) {
+      if (b.getAttribute("data-filter") === value) {
+        b.classList.add("active");
+        b.classList.remove("secondary");
+      } else {
+        b.classList.remove("active");
+        b.classList.add("secondary");
+      }
+    }
+  }
+  rankAndRender();
+}
+document.querySelectorAll("#filterBar .filter-btn").forEach(function (b) {
+  b.addEventListener("click", function () { setFilter(b.getAttribute("data-filter")); });
+});
+
+// --- Sky map ---
+const MAP_RANGE_MILES = 50;  // the edge of the plot
+
+// Rebuild the map dots from the aircraft that have positions.
+// Filtered-out aircraft stay on the map as near-invisible dots.
+function buildMapDots(list) {
+  mapDots = [];
+  if (!myLocation) { return; }
+  for (const ac of list) {
+    mapDots.push({
+      ac: ac,
+      angle: bearingDegrees(myLocation.lat, myLocation.lon, ac.lat, ac.lon) * Math.PI / 180,
+      miles: ac.miles,
+      dimmed: !passesFilter(ac),
+      x: null, y: null,  // filled in by drawSkyMap, for tap hit-testing
+    });
+  }
+}
+
+// Draw the whole map: rings, sweep, dots, you at the centre.
+function drawSkyMap() {
+  const canvas = document.getElementById("skyMap");
+  if (!canvas) { return; }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) { return; }
+  const W = canvas.width, H = canvas.height;
+  const cx = W / 2, cy = H / 2, R = W / 2 - 10;
+  const pxPerMile = R / MAP_RANGE_MILES;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#0b1e33";
+  ctx.fillRect(0, 0, W, H);
+  if (!myLocation) {
+    ctx.fillStyle = "#9fb3c8";
+    ctx.font = "28px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Set a location to see the sky map.", cx, cy);
+    return;
+  }
+  // Range rings at 10, 25 and 50 miles, with labels.
+  ctx.strokeStyle = "rgba(160, 190, 220, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.fillStyle = "rgba(160, 190, 220, 0.8)";
+  ctx.font = "22px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  [10, 25, 50].forEach(function (ring) {
+    const r = ring * pxPerMile;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillText(ring + " mi", cx + 6, cy - r + 24);
+  });
+  // Cross hairs and compass letters.
+  ctx.strokeStyle = "rgba(160, 190, 220, 0.2)";
+  ctx.beginPath();
+  ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
+  ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(160, 190, 220, 0.9)";
+  ctx.font = "bold 24px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("N", cx, cy - R + 26);
+  ctx.fillText("S", cx, cy + R - 8);
+  ctx.fillText("E", cx + R - 14, cy + 8);
+  ctx.fillText("W", cx - R + 14, cy + 8);
+  // Radar sweep: a fading wedge behind a bright leading line.
+  // Canvas angles start at east and run clockwise, so a bearing
+  // (0 = north, clockwise) becomes canvas angle bearing - 90°.
+  function canvasAngle(bearingRad) { return bearingRad - Math.PI / 2; }
+  const TRAIL = 0.9;  // radians of fading trail behind the sweep
+  const slices = 24;
+  for (let i = 0; i < slices; i++) {
+    const a0 = sweepAngle - ((i + 1) * TRAIL / slices);
+    const a1 = sweepAngle - (i * TRAIL / slices);
+    ctx.fillStyle = "rgba(80, 220, 120, " + (0.20 * (1 - i / slices)).toFixed(3) + ")";
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R, canvasAngle(a0), canvasAngle(a1));
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(120, 255, 160, 0.9)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + R * Math.sin(sweepAngle), cy - R * Math.cos(sweepAngle));
+  ctx.stroke();
+  // Dots. A dot brightens briefly as the sweep passes over it.
+  for (const d of mapDots) {
+    const r = Math.min(d.miles, MAP_RANGE_MILES) * pxPerMile;
+    const x = cx + r * Math.sin(d.angle);
+    const y = cy - r * Math.cos(d.angle);
+    d.x = x; d.y = y;
+    let diff = (sweepAngle - d.angle) % (Math.PI * 2);
+    if (diff < 0) { diff += Math.PI * 2; }
+    const glow = diff < 0.7 ? 1 - diff / 0.7 : 0;
+    if (d.dimmed) {
+      ctx.fillStyle = "rgba(160, 190, 220, 0.08)";
+    } else if (isEmergency(d.ac)) {
+      ctx.fillStyle = "rgba(255, 80, 80, " + (0.75 + 0.25 * glow).toFixed(2) + ")";
+    } else {
+      ctx.fillStyle = "rgba(140, 230, 170, " + (0.55 + 0.45 * glow).toFixed(2) + ")";
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, d.dimmed ? 5 : 8, 0, Math.PI * 2);
+    ctx.fill();
+    if (!d.dimmed) {
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+  // You, at the centre.
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("YOU", cx, cy + 30);
+}
+
+// The sweep itself: one full turn every ~6 seconds, driven by
+// requestAnimationFrame (it pauses itself when the tab is hidden).
+let lastSweepTime = null;
+function sweepLoop(timestamp) {
+  if (lastSweepTime == null) { lastSweepTime = timestamp; }
+  const dt = timestamp - lastSweepTime;
+  lastSweepTime = timestamp;
+  sweepAngle = (sweepAngle + (dt / 6000) * Math.PI * 2) % (Math.PI * 2);
+  drawSkyMap();
+  requestAnimationFrame(sweepLoop);
+}
+if (typeof requestAnimationFrame === "function") {
+  requestAnimationFrame(sweepLoop);
+}
+
+// Tap a dot on the map to open that aircraft. (Filtered-out dots
+// are near-invisible, so they don't answer taps.)
+document.getElementById("skyMap").addEventListener("click", function (e) {
+  const canvas = e.currentTarget;
+  const rect = canvas.getBoundingClientRect();
+  const scale = canvas.width / rect.width;
+  const x = (e.clientX - rect.left) * scale;
+  const y = (e.clientY - rect.top) * scale;
+  let best = null, bestDist = 26;  // canvas pixels
+  for (const d of mapDots) {
+    if (d.dimmed || d.x == null) { continue; }
+    const dist = Math.hypot(d.x - x, d.y - y);
+    if (dist < bestDist) { bestDist = dist; best = d; }
+  }
+  if (best) { openDetail(best.ac); }
+});
+
+// --- Deep links (?plane=...) ---
+// Match a link value against callsign first, then hex.
+// Case-insensitive, spaces ignored.
+function matchPlaneLink(ac, value) {
+  const want = String(value).replace(/\s+/g, "").toLowerCase();
+  if (!want) { return false; }
+  const call = (ac.callsign || "").replace(/\s+/g, "").toLowerCase();
+  const hex = (ac.hex || "").replace(/\s+/g, "").toLowerCase();
+  return (call && call === want) || (hex && hex === want);
+}
+
+// After each ranking, if a deep link is waiting: open the aircraft
+// if it is in the current feed (and scroll to the top 3), or —
+// once the relay has actually answered, so sample data alone can't
+// give a false "not overhead" — say it isn't overhead right now.
+function tryPlaneLink() {
+  if (!pendingPlaneLink || planeLinkDone) { return; }
+  const note = document.getElementById("planeNote");
+  let found = null;
+  for (const ac of aircraft) {
+    if (matchPlaneLink(ac, pendingPlaneLink)) { found = ac; break; }
+  }
+  if (found) {
+    planeLinkDone = true;
+    if (note) { note.style.display = "none"; }
+    openDetail(found);
+    const top3 = document.getElementById("top3");
+    if (top3 && top3.scrollIntoView) { top3.scrollIntoView(); }
+    return;
+  }
+  if (feedSettled) {
+    planeLinkDone = true;
+    if (note) {
+      note.textContent = "That aircraft isn't overhead right now.";
+      note.style.display = "block";
+    }
+  }
+}
 
 
 /* ================================================================
@@ -1074,17 +1557,22 @@ function commonsPhotoFromRecord(p) {
     page: info.descriptionurl,
     artist: plain("Artist") || "Wikimedia Commons contributor",
     license: plain("LicenseShortName") || "",
+    source: "commons",
   };
 }
 
-// Live Commons search for this type name. Returns a photo object,
-// or null when nothing usable came back. Never throws.
+// Live Commons search for this type name — now checks up to 12
+// results and picks the BEST usable one, not the first: larger
+// images win, and a landscape ratio near 1.8 (a classic side
+// view) wins over a very wide or nearly square shot. If Commons
+// has nothing usable, the Wikipedia article photo is tried next.
+// Returns a photo object, or null. Never throws.
 function searchCommonsPhoto(term) {
   if (!term || typeof fetch !== "function") { return Promise.resolve(null); }
   const key = term.toLowerCase();
   if (key in photoCache) { return Promise.resolve(photoCache[key] || null); }
   const url = "https://commons.wikimedia.org/w/api.php?action=query&format=json"
-    + "&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=" + encodeURIComponent(term)
+    + "&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=" + encodeURIComponent(term)
     + "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=500"
     + "&iiextmetadatafilter=LicenseShortName|Artist";
   return fetch(url, { headers: { "Accept": "application/json" } })
@@ -1093,17 +1581,55 @@ function searchCommonsPhoto(term) {
       const pages = (data && data.query && data.query.pages) || {};
       const list = Object.keys(pages).map(function (k) { return pages[k]; })
         .sort(function (a, b) { return (a.index || 0) - (b.index || 0); });
+      let best = null, bestScore = -1;
       for (const p of list) {
-        if (usableCommonsPhoto(p)) {
-          const photo = commonsPhotoFromRecord(p);
-          photoCache[key] = photo;
-          return photo;
-        }
+        if (!usableCommonsPhoto(p)) { continue; }
+        const info = p.imageinfo[0];
+        // Score: bigger is better (up to 2000px wide), and a ratio
+        // near 1.8 is better than a very wide or nearly square one.
+        const ratio = info.width / info.height;
+        const sizeScore = Math.min(info.width, 2000) / 2000;            // 0..1
+        const ratioScore = 1 - Math.min(Math.abs(ratio - 1.8) / 1.8, 1); // 0..1
+        const score = sizeScore + ratioScore;
+        if (score > bestScore) { bestScore = score; best = p; }
       }
-      photoCache[key] = false;
-      return null;
+      if (best) {
+        const photo = commonsPhotoFromRecord(best);
+        photoCache[key] = photo;
+        return photo;
+      }
+      // Commons had nothing usable — try the Wikipedia article
+      // photo for this aircraft type (the summary API's image).
+      return searchWikipediaPhoto(term).then(function (wikiPhoto) {
+        photoCache[key] = wikiPhoto || false;
+        return wikiPhoto;
+      });
     })
     .catch(function () { photoCache[key] = false; return null; });
+}
+
+// Wikipedia article-photo fallback: the REST summary for the
+// aircraft type's article usually carries a lead image. Returns
+// a photo object, or null. Never throws.
+function searchWikipediaPhoto(term) {
+  const url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(term);
+  return fetch(url, { headers: { "Accept": "application/json" } })
+    .then(function (r) { if (!r.ok) { return null; } return r.json(); })
+    .then(function (data) {
+      if (!data) { return null; }
+      const img = (data.originalimage && data.originalimage.source)
+        || (data.thumbnail && data.thumbnail.source);
+      if (!img) { return null; }
+      return {
+        thumb: img,
+        page: (data.content_urls && data.content_urls.desktop && data.content_urls.desktop.page)
+          || ("https://en.wikipedia.org/wiki/" + encodeURIComponent(term)),
+        artist: "Wikipedia contributors",
+        license: "",
+        source: "wikipedia",
+      };
+    })
+    .catch(function () { return null; });
 }
 
 // Render a photo (or the no-photo line) into the detail panel.
@@ -1151,7 +1677,7 @@ function renderPhoto(photo, ac, token, triedLive, term) {
   link.href = photo.page;
   link.target = "_blank";
   link.rel = "noopener";
-  link.textContent = "Wikimedia Commons";
+  link.textContent = photo.source === "wikipedia" ? "Wikipedia" : "Wikimedia Commons";
   cap.appendChild(link);
   figure.appendChild(cap);
   box.appendChild(figure);
@@ -1257,6 +1783,7 @@ function fetchLiveAircraft() {
       return r.json();
     })
     .then(function (data) {
+      feedSettled = true;  // the relay answered — deep links may now say "not overhead"
       aircraft = normaliseFeed(data);
       const when = new Date(data.now || Date.now());
       const time = when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -1264,6 +1791,7 @@ function fetchLiveAircraft() {
       rankAndRender();
     })
     .catch(function (err) {
+      feedSettled = true;  // the relay failed — deep links may now say "not overhead"
       console.log("Live feed failed: " + err.message + " — keeping sample data.");
       setFeedBanner("down");
       rankAndRender(); // still render, so the page never goes blank
