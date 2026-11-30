@@ -272,7 +272,7 @@
      Tap a dot to see that aircraft. -->
 <h2>Sky map</h2>
 <canvas id="skyMap" width="640" height="640" style="width:100%;max-width:320px;height:auto;display:block;margin:0 auto;background:#0b1e33;border-radius:12px;"></canvas>
-<p class="muted">You are at the centre. Rings are 10, 25 and 50 miles. Tap a dot to open that aircraft. Dots light up as the radar sweep passes over them.</p>
+<p class="muted">You are at the centre. Rings are 10, 25 and 50 miles. Tap a dot to open that aircraft. Dots light up as the radar sweep passes over them. The coastline and cities are a rough outline of the New England coast — they only show when you are in the area.</p>
 
 <!-- FULL LIST: everything within 500 miles, nearest first.
      Nothing is ever dropped for being far away. -->
@@ -1037,6 +1037,56 @@ function buildMapDots(list) {
   }
 }
 
+// --- Ground layer: a ROUGH outline of the New England coast,
+// plus the big nearby cities, drawn under the aircraft dots.
+// Lat/lon are approximate (good to a mile or two, not survey
+// grade). The coast only shows when the visitor is in the area —
+// from anywhere else it is simply off the plot, and the map
+// still works with no ground drawn.
+const COASTLINE = [
+  [43.08, -70.75], // Portsmouth / NH–Maine border
+  [43.02, -70.73], // Portsmouth Harbor mouth
+  [42.97, -70.78], // Rye
+  [42.91, -70.81], // Hampton Beach
+  [42.87, -70.81], // Seabrook / Salisbury
+  [42.82, -70.84], // Newburyport / Plum Island
+  [42.74, -70.80], // Ipswich Bay
+  [42.68, -70.76], // Cape Ann, north side
+  [42.66, -70.62], // Rockport (Cape Ann tip)
+  [42.63, -70.66], // Gloucester
+  [42.59, -70.74], // Manchester-by-the-Sea
+  [42.55, -70.84], // Beverly / Salem
+  [42.49, -70.91], // Lynn
+  [42.42, -70.97], // Revere / Winthrop
+  [42.37, -71.02], // Boston Harbor (Logan)
+  [42.33, -71.04], // South Boston
+  [42.29, -71.05], // Quincy Bay
+  [42.26, -71.01], // Quincy
+  [42.23, -70.96], // Weymouth / Hingham
+  [42.21, -70.90], // Hull
+];
+const MAP_CITIES = [
+  { name: "Boston",     lat: 42.36, lon: -71.06 },
+  { name: "Manchester", lat: 42.99, lon: -71.46 },
+  { name: "Nashua",     lat: 42.77, lon: -71.47 },
+  { name: "Lowell",     lat: 42.63, lon: -71.32 },
+  { name: "Lawrence",   lat: 42.71, lon: -71.16 },
+  { name: "Worcester",  lat: 42.26, lon: -71.80 },
+  { name: "Portsmouth", lat: 43.07, lon: -70.76 },
+  { name: "Concord",    lat: 43.21, lon: -71.54 },
+];
+
+// Project a lat/lon into canvas pixels, or null when it is
+// beyond the edge of the plot. Same projection as the dots:
+// bearing from you, distance in miles.
+function mapPoint(lat, lon, cx, cy, pxPerMile) {
+  const miles = haversineMiles(myLocation.lat, myLocation.lon, lat, lon);
+  if (miles > MAP_RANGE_MILES) { return null; }
+  const angle = bearingDegrees(myLocation.lat, myLocation.lon, lat, lon) * Math.PI / 180;
+  const r = miles * pxPerMile;
+  return { x: cx + r * Math.sin(angle), y: cy - r * Math.cos(angle) };
+}
+
 // Draw the whole map: rings, sweep, dots, you at the centre.
 function drawSkyMap() {
   const canvas = document.getElementById("skyMap");
@@ -1082,6 +1132,32 @@ function drawSkyMap() {
   ctx.fillText("S", cx, cy + R - 8);
   ctx.fillText("E", cx + R - 14, cy + 8);
   ctx.fillText("W", cx - R + 14, cy + 8);
+  // Ground: rough coastline + big cities, under the dots and sweep.
+  // A stretch of coast off the plot simply breaks the line.
+  ctx.strokeStyle = "rgba(140, 200, 255, 0.85)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  let penDown = false;
+  for (const pt of COASTLINE) {
+    const p = mapPoint(pt[0], pt[1], cx, cy, pxPerMile);
+    if (!p) { penDown = false; continue; }
+    if (penDown) { ctx.lineTo(p.x, p.y); } else { ctx.moveTo(p.x, p.y); penDown = true; }
+  }
+  ctx.stroke();
+  // Cities: a small square + name. A city within 3 miles of you
+  // is skipped — that is where the YOU marker sits.
+  ctx.font = "20px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  for (const c of MAP_CITIES) {
+    const miles = haversineMiles(myLocation.lat, myLocation.lon, c.lat, c.lon);
+    if (miles < 3) { continue; }
+    const p = mapPoint(c.lat, c.lon, cx, cy, pxPerMile);
+    if (!p) { continue; }
+    ctx.fillStyle = "rgba(255, 220, 120, 0.95)";
+    ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
+    ctx.fillStyle = "rgba(255, 235, 170, 0.95)";
+    ctx.fillText(c.name, p.x + 10, p.y + 7);
+  }
   // Radar sweep: a fading wedge behind a bright leading line.
   // Canvas angles start at east and run clockwise, so a bearing
   // (0 = north, clockwise) becomes canvas angle bearing - 90°.
