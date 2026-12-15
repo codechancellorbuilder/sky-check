@@ -41,4 +41,4 @@ This project was built with AI assistance, under the direction of the project ow
 
 ## Tested
 
-Tested with live checks around Nashua, NH, and with simulated live-feed replies covering a landing airliner, a low helicopter, a small prop plane, a high jet, an emergency squawk, a plane on the ground, and an aircraft with no position — the top 3, the nearest-first list and the unknown-position group all rendered as designed.
+Tested with live checks around various parts of the continental USA, and with simulated live-feed replies covering a landing airliner, a low helicopter, a small prop plane, a high jet, an emergency squawk, a plane on the ground, and an aircraft with no position — the top 3, the nearest-first list and the unknown-position group all rendered as designed.
