@@ -7,6 +7,11 @@
 <meta property="og:title" content="What's in the Sky Near Me?">
 <meta property="og:description" content="Hear a plane overhead? This page finds your location, checks live flight data, and tells you which aircraft you're most likely hearing — no account, no app.">
 <meta property="og:type" content="website">
+<meta name="description" content="Hear a plane overhead? This page finds your location, checks live flight data, and tells you which aircraft you're most likely hearing — no account, no app.">
+<meta property="og:image" content="https://skyfollow.tech/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <!-- Per-aircraft preview cards (a different title/image for each
      shared plane) need server-side rendering: the preview is built
      by the service fetching the link, and a static file can't change
@@ -247,8 +252,9 @@
     <button id="btnHomeUse" class="secondary">Use saved home</button>
     <button id="btnIp" class="secondary">Use network location (approximate)</button>
   </div>
+  <p class="muted" id="homeSaveNote" style="display:none;"></p>
 </div>
-<p class="muted" id="autoGpsNote" style="display:none;">Couldn't get your device location automatically — pick a ZIP or place below.</p>
+<p class="muted" id="autoGpsNote" style="display:none;">Couldn't get your device location automatically — showing Atlanta, GA (ZIP 30329) as the default, near the busiest airport in the US. Pick a ZIP or place below to change it.</p>
 
 <!-- FILTERS: narrow the lists and the map. The position-unknown
      group has no position to map, so it is never filtered. -->
@@ -366,7 +372,19 @@ function showLocation() {
   badge.textContent = myLocation ? myLocation.confidence : "not set";
   badge.className = "confidence " + (myLocation ? myLocation.confidence : "low");
   document.getElementById("confidenceNote").textContent = myLocation ? myLocation.note : "";
-  if (myLocation) { fetchLiveAircraft(); rankAndRender(); }   // new location -> fresh live data, then re-rank
+  // Clear the auto-GPS failure note once any real location is set;
+  // keep it only while the Atlanta default it explains is in use.
+  const gpsNote = document.getElementById("autoGpsNote");
+  if (gpsNote && myLocation && myLocation.note.indexOf("Default location") !== 0) {
+    gpsNote.style.display = "none";
+  }
+  if (myLocation) {
+    // Say plainly that the list below is still the previous
+    // location's aircraft until the fresh fetch answers, so the
+    // page never claims old planes are "within 500 miles" of here.
+    setFeedBanner("updating", myLocation.label);
+    fetchLiveAircraft(); rankAndRender();
+  }
 }
 
 // Step 1 — device location. The browser asks the visitor first;
@@ -461,6 +479,11 @@ function locateByIp() {
 function saveHome() {
   if (!myLocation) { alert("Set a location first, then save it as home."); return; }
   localStorage.setItem("skyHome", JSON.stringify(myLocation));
+  const n = document.getElementById("homeSaveNote");
+  if (n) {
+    n.textContent = "Home saved in this browser: " + myLocation.label + ". Use \u201cUse saved home\u201d to come back to it.";
+    n.style.display = "block";
+  }
   alert("Home saved in this browser: " + myLocation.label);
 }
 function useHome() {
@@ -492,11 +515,21 @@ document.getElementById("btnHomeSave").addEventListener("click", saveHome);
 document.getElementById("btnHomeUse").addEventListener("click", useHome);
 document.getElementById("btnIp").addEventListener("click", locateByIp);
 
+// Default location: ZIP 30329, Atlanta, GA — near Hartsfield-Jackson
+// (ATL), the busiest airport in the US. Used when there is no saved
+// home and device GPS fails or is unavailable, so the feed shows
+// real Atlanta-area traffic instead of nothing. Runs through the
+// same ZIP lookup as a typed ZIP, so the label and confidence match.
+function useDefaultLocation() {
+  locateByText("30329", "medium", "Default location — Atlanta, GA (ZIP 30329), near Hartsfield-Jackson Atlanta Intl (ATL). Set your own location for your sky.");
+}
+
 // On load: if a home anchor was saved before, use it straight away
 // and do NOT prompt for GPS. Otherwise try device GPS once,
 // automatically — one-tap start. If GPS is denied, unavailable or
-// times out, fail SILENTLY: no alert on load, the manual buttons
-// stay as they are, and a short note appears under the location box.
+// times out, fall back SILENTLY to the default location (ZIP 30329,
+// Atlanta, GA): no alert on load, the manual buttons stay as they
+// are, and a short note appears under the location box.
 (function initLocation() {
   const saved = localStorage.getItem("skyHome");
   if (saved) {
@@ -508,7 +541,7 @@ document.getElementById("btnIp").addEventListener("click", locateByIp);
     setTimeout(showLocation, 0);
     return;
   }
-  if (!navigator.geolocation) { return; }  // nothing to try — manual buttons stay
+  if (!navigator.geolocation) { useDefaultLocation(); return; }  // nothing to try — use the default
   try {
     navigator.geolocation.getCurrentPosition(
       function (pos) {
@@ -523,12 +556,14 @@ document.getElementById("btnIp").addEventListener("click", locateByIp);
       function () {
         const n = document.getElementById("autoGpsNote");
         if (n) { n.style.display = "block"; }
+        useDefaultLocation();
       },
       { timeout: 10000 }
     );
   } catch (e) {
     const n = document.getElementById("autoGpsNote");
     if (n) { n.style.display = "block"; }
+    useDefaultLocation();
   }
 })();
 
@@ -576,6 +611,7 @@ document.getElementById("btnIp").addEventListener("click", locateByIp);
 // TODO (later): let the relay send the nearest airport instead,
 // so this list does not have to live in the page.
 const AIRPORTS = [
+  { name: "Hartsfield-Jackson Atlanta Intl (ATL)", lat: 33.6407, lon: -84.4277 },
   { name: "Manchester-Boston Regional (MHT)", lat: 42.9326, lon: -71.4357 },
   { name: "Boston Logan (BOS)",               lat: 42.3656, lon: -71.0096 },
   { name: "Portland Intl Jetport (PWM)",      lat: 43.6462, lon: -70.3093 },
@@ -2332,6 +2368,10 @@ function setFeedBanner(state, detail) {
     banner.style.border = "2px dashed #b58900";
     banner.textContent = "Live feed unavailable — showing sample aircraft. Will retry automatically.";
     if (note) { note.textContent = "Aircraft data: sample data only — the live feed could not be reached. Emergency squawks (7500 / 7600 / 7700) are flagged, never boosted."; }
+  } else if (state === "updating") {
+    banner.style.background = "#fff3cd";
+    banner.style.border = "2px dashed #b58900";
+    banner.textContent = "Updating live feed for " + detail + " \u2014 aircraft below are from the previous location until it answers.";
   } else {
     banner.style.background = "#fff3cd";
     banner.style.border = "2px dashed #b58900";
@@ -2342,12 +2382,16 @@ function setFeedBanner(state, detail) {
 // Ask the relay for aircraft near the visitor, then re-rank.
 function fetchLiveAircraft() {
   if (!myLocation) { return; } // no location yet — nothing to ask about
-  fetch("/api/nearby?lat=" + myLocation.lat + "&lon=" + myLocation.lon)
+  const reqLat = myLocation.lat, reqLon = myLocation.lon;
+  fetch("/api/nearby?lat=" + reqLat + "&lon=" + reqLon)
     .then(function (r) {
       if (!r.ok) { throw new Error("relay answered " + r.status); }
       return r.json();
     })
     .then(function (data) {
+      // Location changed while this was in flight: a newer fetch
+      // owns the page now, so drop this stale reply.
+      if (!myLocation || myLocation.lat !== reqLat || myLocation.lon !== reqLon) { return; }
       feedSettled = true;  // the relay answered — deep links may now say "not overhead"
       aircraft = normaliseFeed(data);
       const when = new Date(data.now || Date.now());
@@ -2356,6 +2400,7 @@ function fetchLiveAircraft() {
       rankAndRender();
     })
     .catch(function (err) {
+      if (!myLocation || myLocation.lat !== reqLat || myLocation.lon !== reqLon) { return; }
       feedSettled = true;  // the relay failed — deep links may now say "not overhead"
       console.log("Live feed failed: " + err.message + " — keeping sample data.");
       setFeedBanner("down");
@@ -2365,31 +2410,32 @@ function fetchLiveAircraft() {
 
 // SAMPLE AIRCRAFT — fallback only, shown until the first live
 // reply arrives (or if the relay can't be reached). Positions
-// are around Nashua/Manchester NH so the ranking can be checked
-// by eye: a low helicopter nearby should beat a high jet far
-// away; the landing airliner near Manchester should rank high;
-// the aircraft with no position must land in its own group.
+// are around Atlanta, GA — the default location (ZIP 30329) — so
+// the ranking can be checked by eye: a low helicopter nearby
+// should beat a high jet far away; the landing airliner near
+// Hartsfield-Jackson should rank high; the aircraft with no
+// position must land in its own group.
 const SAMPLE_AIRCRAFT = [
   // Low helicopter, close — should rank near the top (low + loud).
   { callsign: "GUARD21", registration: "N721NG", type: "UH-60 Black Hawk",
-    category: "Military", lat: 42.85, lon: -71.55, altitudeFt: 1200,
+    category: "Military", lat: 33.86, lon: -84.35, altitudeFt: 1200,
     speedKt: 110, verticalRateFpm: 0, squawk: "1200" },
-  // Airliner on final approach to Manchester — low, descending,
+  // Airliner on final approach to Hartsfield-Jackson — low, descending,
   // slow, near an airport: landing bonus.
   { callsign: "SWA1842", registration: "N8652A", type: "Boeing 737-800",
-    category: "Heavy", lat: 42.95, lon: -71.42, altitudeFt: 2800,
+    category: "Heavy", lat: 33.68, lon: -84.48, altitudeFt: 2800,
     speedKt: 165, verticalRateFpm: -950, squawk: "1200" },
   // High jet, far away — should rank low despite being a jet.
   { callsign: "DAL456", registration: "N374DA", type: "Airbus A321",
-    category: "Jet", lat: 43.60, lon: -70.20, altitudeFt: 36000,
+    category: "Jet", lat: 34.60, lon: -83.20, altitudeFt: 36000,
     speedKt: 450, verticalRateFpm: 0, squawk: "1200" },
   // Small propeller plane, medium height, medium distance.
   { callsign: "N12345", registration: "N12345", type: "Cessna 172",
-    category: "Light", lat: 42.70, lon: -71.90, altitudeFt: 5500,
+    category: "Light", lat: 33.70, lon: -84.70, altitudeFt: 5500,
     speedKt: 105, verticalRateFpm: 200, squawk: "1200" },
   // Emergency squawk — flagged red, ZERO extra points.
   { callsign: "JBU77", registration: "N957JB", type: "Airbus A320",
-    category: "Jet", lat: 42.60, lon: -71.10, altitudeFt: 14000,
+    category: "Jet", lat: 33.50, lon: -84.10, altitudeFt: 14000,
     speedKt: 320, verticalRateFpm: 0, squawk: "7700" },
   // No position at all — belongs in the "position unknown" group.
   { callsign: "UAL902", registration: "N26960", type: "Boeing 777-200",
