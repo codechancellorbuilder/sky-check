@@ -14,7 +14,7 @@ No app to install, no account, no cost.
 
 ## How it works
 
-- **Location:** device GPS first; a ZIP code or place name works too. A 5-digit ZIP searches US towns first, so 03031 gives Amherst, NH.
+- **Location:** device GPS first; a ZIP code or place name works too. A 5-digit ZIP searches US towns first.
 - **Live aircraft:** the page asks a small relay every 30 seconds for live ADS-B aircraft within 500 miles of you.
 - **Ranking:** every aircraft gets one score. Closer counts more, lower counts more, and heavy airliners, military aircraft and helicopters get a bonus, as do aircraft landing or taking off near a known local airport. Distance is a score, never a filter — nothing is dropped for being far away. Emergency squawks (7700, 7600, 7500) are flagged on their card.
 - **If the live feed cannot be reached,** the page keeps showing sample aircraft and says so in the banner, instead of going blank.
