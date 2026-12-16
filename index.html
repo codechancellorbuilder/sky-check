@@ -42,7 +42,7 @@
 
      Nov 29, 2026 additions: one-tap GPS start, hero answer card,
      share links (?plane=), smarter photo fallback (Commons best-of
-     + Wikipedia article photo), loudness hints, list filters, and
+     + licence-allowlisted live Commons search), loudness hints, list filters, and
      a radar sky map with a rotating sweep.
      ============================================================ -->
 
@@ -1961,9 +1961,13 @@ const TYPE_NAMES = {
 
    Two sources, in order:
      1. HAND-PICKED (TYPE_PHOTOS below): one Commons photo per
-        type — 100 types, chosen by hand and checked to exist on
-        2026-11-29. Thumbnail URL, file page, photographer and
-        licence are copied verbatim from the Commons API answer.
+        type — 101 type codes, chosen by hand and checked to
+        exist on 2026-11-29; nine entries (the GFDL and vague
+        "Attribution" ones) were swapped on 2026-12-15 for
+        same-type photos under the licence allowlist below,
+        verified against the Commons API that day. Thumbnail
+        URL, file page, photographer and licence are copied
+        verbatim from the Commons API answer.
         One type (B37M, Boeing 737 MAX 7) has no verified photo
         and is left out on purpose — the live search below
         covers it instead of forcing a wrong-subtype photo.
@@ -1971,7 +1975,14 @@ const TYPE_NAMES = {
         Wikimedia Commons (free, no key, CORS open) by type name,
         and the best of the first few results is used — a real
         landscape exterior photo, not a cockpit, diagram or
-        close-up. Results are cached for the page load.
+        close-up. Only allowlisted licences are eligible (CC0,
+        Public domain, CC BY, CC BY-SA — any version) and only
+        with a named artist; GFDL, vague "Attribution", blank or
+        unknown licences are rejected. There is deliberately NO
+        Wikipedia article-photo fallback: that path carried no
+        licence or artist, so when Commons has nothing eligible
+        the honest no-photo line shows instead. Results are
+        cached for the page load.
 
    A photo can NEVER break the page: every step is guarded, so a
    failed lookup, a missing photo, or a dead image simply shows
@@ -2032,10 +2043,10 @@ const TYPE_PHOTOS = {
   "B78X": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/A6-BMG_Boeing_787-10_Etihad_Airways_SVO_2025-01-19_4272.jpg/500px-A6-BMG_Boeing_787-10_Etihad_Airways_SVO_2025-01-19_4272.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:A6-BMG_Boeing_787-10_Etihad_Airways_SVO_2025-01-19_4272.jpg", artist: "Mike1979 Russia", license: "CC BY-SA 3.0" },
   "B712": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/OH-BLG_Blue1_Boeing_717-2CM_-_cn_55059_taxiing%2C_25august2013_pic-005.JPG/500px-OH-BLG_Blue1_Boeing_717-2CM_-_cn_55059_taxiing%2C_25august2013_pic-005.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:OH-BLG_Blue1_Boeing_717-2CM_-_cn_55059_taxiing,_25august2013_pic-005.JPG", artist: "Alf van Beem", license: "CC0" },
   "E75S": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/N756YX_EMBRAER_175_United_express_in_Quebec_International_Airport.jpg/500px-N756YX_EMBRAER_175_United_express_in_Quebec_International_Airport.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:N756YX_EMBRAER_175_United_express_in_Quebec_International_Airport.jpg", artist: "Wilfredor", license: "CC0" },
-  "MD11": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Air_Namibia_MD-11_V5-NMD_ZRH_2005-6-4.png/500px-Air_Namibia_MD-11_V5-NMD_ZRH_2005-6-4.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Air_Namibia_MD-11_V5-NMD_ZRH_2005-6-4.png", artist: "Rolf Wallner", license: "GFDL 1.2" },
+  "MD11": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Finnair_McDonnell_Douglas_MD-11_OH-LGD_Helsinki_2006_%2801%29.jpg/500px-Finnair_McDonnell_Douglas_MD-11_OH-LGD_Helsinki_2006_%2801%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Finnair_McDonnell_Douglas_MD-11_OH-LGD_Helsinki_2006_(01).jpg", artist: "Bahnfrend", license: "CC BY-SA 4.0" },
   "B737": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Southwest_Boeing_737-700_N947WN_BWI_MD1.jpg/500px-Southwest_Boeing_737-700_N947WN_BWI_MD1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Southwest_Boeing_737-700_N947WN_BWI_MD1.jpg", artist: "Acroterion", license: "CC BY-SA 4.0" },
-  "B733": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/JetConnect_Boeing_737-300_MEL_Finney.jpg/500px-JetConnect_Boeing_737-300_MEL_Finney.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:JetConnect_Boeing_737-300_MEL_Finney.jpg", artist: "Chris Finney", license: "GFDL 1.2" },
-  "B734": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Boeing_737-400_Centralwings_2.JPG/500px-Boeing_737-400_Centralwings_2.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Boeing_737-400_Centralwings_2.JPG", artist: "Łukasz Golowanow , Maciej Hypś, Konflikty.pl", license: "Attribution" },
+  "B733": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/TNT_Airways_-_OO-TNA_-_Boeing_737-300_-_Airport_Budapest_%289440-42%29.jpg/500px-TNT_Airways_-_OO-TNA_-_Boeing_737-300_-_Airport_Budapest_%289440-42%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:TNT_Airways_-_OO-TNA_-_Boeing_737-300_-_Airport_Budapest_(9440-42).jpg", artist: "Raimond Spekking", license: "CC BY-SA 4.0" },
+  "B734": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/RA-73068_Boeing_737-400_UTair_VKO_2022-08-03_2027.jpg/500px-RA-73068_Boeing_737-400_UTair_VKO_2022-08-03_2027.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:RA-73068_Boeing_737-400_UTair_VKO_2022-08-03_2027.jpg", artist: "Mike1979 Russia", license: "CC BY-SA 4.0" },
   "B762": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/United_Boeing_767-200_N74007_MD1.jpg/500px-United_Boeing_767-200_N74007_MD1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:United_Boeing_767-200_N74007_MD1.jpg", artist: "Acroterion", license: "CC BY-SA 4.0" },
   "B764": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/United_Boeing_767-400_N66056_IAD_VA2.jpg/500px-United_Boeing_767-400_N66056_IAD_VA2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:United_Boeing_767-400_N66056_IAD_VA2.jpg", artist: "Acroterion", license: "CC BY-SA 4.0" },
   "B753": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/United_Boeing_757-300_N77867_on_final_approach_to_Boston_Feb_2022.jpg/500px-United_Boeing_757-300_N77867_on_final_approach_to_Boston_Feb_2022.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:United_Boeing_757-300_N77867_on_final_approach_to_Boston_Feb_2022.jpg", artist: "4300streetcar", license: "CC BY 4.0" },
@@ -2043,7 +2054,7 @@ const TYPE_PHOTOS = {
   "B77L": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/Ceiba_Intercontinental_Boeing_777-200LR.jpg/500px-Ceiba_Intercontinental_Boeing_777-200LR.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Ceiba_Intercontinental_Boeing_777-200LR.jpg", artist: "Churlos", license: "CC BY-SA 4.0" },
   "A318": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Airbus_A318-111_%28F-GUGJ%29_01.jpg/500px-Airbus_A318-111_%28F-GUGJ%29_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Airbus_A318-111_(F-GUGJ)_01.jpg", artist: "Huhu Uet", license: "CC BY 3.0" },
   "A310": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Leipzig_Halle_Airport_Pakistan_International_Airlines_Airbus_A310-308_AP-BEQ_%28DSC07738%29.jpg/500px-Leipzig_Halle_Airport_Pakistan_International_Airlines_Airbus_A310-308_AP-BEQ_%28DSC07738%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Leipzig_Halle_Airport_Pakistan_International_Airlines_Airbus_A310-308_AP-BEQ_(DSC07738).jpg", artist: "MarcelX42", license: "CC BY-SA 4.0" },
-  "A342": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/South_African_Airways_Airbus_A340-200_Monty.jpg/500px-South_African_Airways_Airbus_A340-200_Monty.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:South_African_Airways_Airbus_A340-200_Monty.jpg", artist: "Montague Smith", license: "GFDL 1.2" },
+  "A342": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/261af_-_South_African_Airways_Airbus_A340-200%3B_ZS-SLD%40ZRH%3B27.09.2003_%288231491971%29.jpg/500px-261af_-_South_African_Airways_Airbus_A340-200%3B_ZS-SLD%40ZRH%3B27.09.2003_%288231491971%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:261af_-_South_African_Airways_Airbus_A340-200;_ZS-SLD@ZRH;27.09.2003_(8231491971).jpg", artist: "Aero Icarus from Zürich, Switzerland", license: "CC BY-SA 2.0" },
   "A346": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/Lufthansa_A346_D-AIHT.jpg/500px-Lufthansa_A346_D-AIHT.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Lufthansa_A346_D-AIHT.jpg", artist: "Lasse Fuss", license: "CC BY-SA 3.0" },
   "A388": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Emirates_Airbus_A380-861_A6-EER_MUC_2015_01.jpg/500px-Emirates_Airbus_A380-861_A6-EER_MUC_2015_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Emirates_Airbus_A380-861_A6-EER_MUC_2015_01.jpg", artist: "Julian Herzog ( Website )", license: "CC BY 4.0" },
   "BCS1": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Delta_Airbus_A220_-100_N116DU_DSC_0047.jpg/500px-Delta_Airbus_A220_-100_N116DU_DSC_0047.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Delta_Airbus_A220_-100_N116DU_DSC_0047.jpg", artist: "Bill Abbott", license: "CC BY-SA 2.0" },
@@ -2064,10 +2075,10 @@ const TYPE_PHOTOS = {
   "DHC2": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/De_Havilland_Canada_DHC-2_Beaver_%28N130WA%29.jpg/500px-De_Havilland_Canada_DHC-2_Beaver_%28N130WA%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:De_Havilland_Canada_DHC-2_Beaver_(N130WA).jpg", artist: "Raimond Spekking", license: "CC BY-SA 4.0" },
   "C56X": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cb/Cessna_560XL_Citation_XLS_CS-DXK.jpg/500px-Cessna_560XL_Citation_XLS_CS-DXK.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Cessna_560XL_Citation_XLS_CS-DXK.jpg", artist: "Julian Herzog ( Website )", license: "CC BY 4.0" },
   "C680": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Cessna_Citation_Sovereign_N990H_FDK_MD1.jpg/500px-Cessna_Citation_Sovereign_N990H_FDK_MD1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Cessna_Citation_Sovereign_N990H_FDK_MD1.jpg", artist: "Acroterion", license: "CC BY-SA 4.0" },
-  "C750": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Vienna_Jet_Cessna_750_Citation_X_DRW_Butler.jpg/500px-Vienna_Jet_Cessna_750_Citation_X_DRW_Butler.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Vienna_Jet_Cessna_750_Citation_X_DRW_Butler.jpg", artist: "Eugene Butler", license: "GFDL 1.2" },
+  "C750": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/N675CS_2001_Cessna_750_Citation_X_s-n_750-0163_%2826055438891%29.jpg/500px-N675CS_2001_Cessna_750_Citation_X_s-n_750-0163_%2826055438891%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:N675CS_2001_Cessna_750_Citation_X_s-n_750-0163_(26055438891).jpg", artist: "Tomás Del Coro from Las Vegas, Nevada, USA", license: "CC BY-SA 2.0" },
   "CL30": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Bombardier_Challenger_300_N15TF_BWI_MD1.jpg/500px-Bombardier_Challenger_300_N15TF_BWI_MD1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Bombardier_Challenger_300_N15TF_BWI_MD1.jpg", artist: "Acroterion", license: "CC BY-SA 4.0" },
   "GL5T": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Bombardier_Global_5000_N399JA_FDK_MD3.jpg/500px-Bombardier_Global_5000_N399JA_FDK_MD3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Bombardier_Global_5000_N399JA_FDK_MD3.jpg", artist: "Acroterion", license: "CC BY-SA 4.0" },
-  "GLEX": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Bombardier_BD-700-1A10_Global_Express_AN1304980.jpg/500px-Bombardier_BD-700-1A10_Global_Express_AN1304980.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Bombardier_BD-700-1A10_Global_Express_AN1304980.jpg", artist: "Roland Nussbaumer", license: "GFDL" },
+  "GLEX": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Bombardier_BD-700-1A10_Global_Express_%28N98WG%2C_cn_4005%29_%2810-20-2022%29.jpg/500px-Bombardier_BD-700-1A10_Global_Express_%28N98WG%2C_cn_4005%29_%2810-20-2022%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Bombardier_BD-700-1A10_Global_Express_(N98WG,_cn_4005)_(10-20-2022).jpg", artist: "ZLEA", license: "CC BY-SA 4.0" },
   "GLF4": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Gulfstream_G-IV_N316VB_BWI_MD1.jpg/500px-Gulfstream_G-IV_N316VB_BWI_MD1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Gulfstream_G-IV_N316VB_BWI_MD1.jpg", artist: "Acroterion", license: "CC BY-SA 4.0" },
   "GLF5": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/Gulfstream_V_N111_FDK_MD1.jpg/500px-Gulfstream_V_N111_FDK_MD1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Gulfstream_V_N111_FDK_MD1.jpg", artist: "Acroterion", license: "CC BY-SA 4.0" },
   "GLF6": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Qatar_Executive_G650%2C_EBACE_2019%2C_Le_Grand-Saconnex_%28EB190516%29.jpg/500px-Qatar_Executive_G650%2C_EBACE_2019%2C_Le_Grand-Saconnex_%28EB190516%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Qatar_Executive_G650,_EBACE_2019,_Le_Grand-Saconnex_(EB190516).jpg", artist: "Matti Blume", license: "CC BY-SA 4.0" },
@@ -2076,7 +2087,7 @@ const TYPE_PHOTOS = {
   "PC12": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Pilatus_PC-12NG%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0409%29.jpg/500px-Pilatus_PC-12NG%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0409%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Pilatus_PC-12NG,_EBACE_2018,_Le_Grand-Saconnex_(BL7C0409).jpg", artist: "Matti Blume", license: "CC BY-SA 4.0" },
   "DC10": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/N313FE_Fedex_1988_McDonnell_Douglas_DC-10-30%28F%29_CN-_48311-440_%22Bilal%22_%2813929394625%29.jpg/500px-N313FE_Fedex_1988_McDonnell_Douglas_DC-10-30%28F%29_CN-_48311-440_%22Bilal%22_%2813929394625%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:N313FE_Fedex_1988_McDonnell_Douglas_DC-10-30(F)_CN-_48311-440_%22Bilal%22_(13929394625).jpg", artist: "Tomás Del Coro from Las Vegas, Nevada, USA", license: "CC BY-SA 2.0" },
   "AN12": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Ruby_Star_Antonov_An-12_EW-275TI_at_PRG_airport_02.JPG/500px-Ruby_Star_Antonov_An-12_EW-275TI_at_PRG_airport_02.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Ruby_Star_Antonov_An-12_EW-275TI_at_PRG_airport_02.JPG", artist: "Sefjo", license: "CC BY-SA 3.0" },
-  "IL76": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Aeroflot_Ilyushin_Il-76_Volpati-1.jpg/500px-Aeroflot_Ilyushin_Il-76_Volpati-1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Aeroflot_Ilyushin_Il-76_Volpati-1.jpg", artist: "Christian Volpati", license: "GFDL 1.2" },
+  "IL76": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Ilyushin_Il-76_of_Indian_Air_Force_1.jpg/500px-Ilyushin_Il-76_of_Indian_Air_Force_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Ilyushin_Il-76_of_Indian_Air_Force_1.jpg", artist: "Tajul H", license: "CC BY 4.0" },
   "A124": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Polet_Airlines_An-124_RA-82075_in_flight_28-Jul-2011.jpg/500px-Polet_Airlines_An-124_RA-82075_in_flight_28-Jul-2011.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Polet_Airlines_An-124_RA-82075_in_flight_28-Jul-2011.jpg", artist: "Sergey Kustov", license: "CC BY-SA 3.0" },
   "C130": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/20180512_C-130J_Super_Hercules_Dyess_AFB_Air_Show_2018_19.jpg/500px-20180512_C-130J_Super_Hercules_Dyess_AFB_Air_Show_2018_19.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:20180512_C-130J_Super_Hercules_Dyess_AFB_Air_Show_2018_19.jpg", artist: "Balon Greyjoy", license: "CC0" },
   "B407": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Bell_407_HB-XQY.jpg/500px-Bell_407_HB-XQY.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Bell_407_HB-XQY.jpg", artist: "Chme82", license: "CC BY-SA 4.0" },
@@ -2084,8 +2095,8 @@ const TYPE_PHOTOS = {
   "EC35": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/DRF_Eurocopter_EC135_Christoph_44_D-HDRK_G%C3%B6ttingen_2017_03.jpg/500px-DRF_Eurocopter_EC135_Christoph_44_D-HDRK_G%C3%B6ttingen_2017_03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:DRF_Eurocopter_EC135_Christoph_44_D-HDRK_G%C3%B6ttingen_2017_03.jpg", artist: "Julian Herzog ( Website )", license: "CC BY 4.0" },
   "EC45": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b5/Zepper-BK_117-C2-%28EC145%29-SchweizerischeRettungsflugwacht.jpg/500px-Zepper-BK_117-C2-%28EC145%29-SchweizerischeRettungsflugwacht.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Zepper-BK_117-C2-(EC145)-SchweizerischeRettungsflugwacht.jpg", artist: "Matthias Zepper", license: "CC BY-SA 3.0" },
   "AS50": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Helicopter_rescue_sancy_takeoff.jpg/500px-Helicopter_rescue_sancy_takeoff.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Helicopter_rescue_sancy_takeoff.jpg", artist: "Fabien1309", license: "CC BY-SA 2.0 fr" },
-  "R44": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/Robinson_R44_Raven_II_Bakoma.JPG/500px-Robinson_R44_Raven_II_Bakoma.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Robinson_R44_Raven_II_Bakoma.JPG", artist: "Łukasz Golowanow & Maciek Hypś, Konflikty.pl", license: "Attribution" },
-  "F16": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/F-16_Demo_Team_2722.jpg/500px-F-16_Demo_Team_2722.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:F-16_Demo_Team_2722.jpg", artist: "Łukasz Golowanow", license: "Attribution" },
+  "R44": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Vanuatu_Helicopters_Robinson_R44_YJ-VHL_%2B_Tasman_Provider_Port_Vila_2007_%2801%29.jpg/500px-Vanuatu_Helicopters_Robinson_R44_YJ-VHL_%2B_Tasman_Provider_Port_Vila_2007_%2801%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Vanuatu_Helicopters_Robinson_R44_YJ-VHL_%2B_Tasman_Provider_Port_Vila_2007_(01).jpg", artist: "Bahnfrend", license: "CC BY-SA 4.0" },
+  "F16": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/RDAF_General_Dynamics_F-16AM_Fighting_Falcon_E-006_Royal_International_Air_Tattoo_2024_01.jpg/500px-RDAF_General_Dynamics_F-16AM_Fighting_Falcon_E-006_Royal_International_Air_Tattoo_2024_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:RDAF_General_Dynamics_F-16AM_Fighting_Falcon_E-006_Royal_International_Air_Tattoo_2024_01.jpg", artist: "Julian Herzog (Website)", license: "CC BY 4.0" },
   "F35": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6d/F-35_Heritage_Flight_Team_performs_in_Bell_Fort_Worth_Alliance_AirShow.jpg/500px-F-35_Heritage_Flight_Team_performs_in_Bell_Fort_Worth_Alliance_AirShow.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:F-35_Heritage_Flight_Team_performs_in_Bell_Fort_Worth_Alliance_AirShow.jpg", artist: "Airman 1st Class Alexander Cook", license: "Public domain" },
   "C17": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/C-17_test_sortie.jpg/500px-C-17_test_sortie.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:C-17_test_sortie.jpg", artist: "U.S. Air Force", license: "Public domain" },
   "K35R": { thumb: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Barksdale_Global_Power_Museum_September_2015_51_%28Boeing_KC-135A_Stratotanker%29.jpg/500px-Barksdale_Global_Power_Museum_September_2015_51_%28Boeing_KC-135A_Stratotanker%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail", page: "https://commons.wikimedia.org/wiki/File:Barksdale_Global_Power_Museum_September_2015_51_(Boeing_KC-135A_Stratotanker).jpg", artist: "Michael Barera", license: "CC BY-SA 4.0" },
@@ -2127,8 +2138,37 @@ function handPickedPhoto(ac) {
   return null;
 }
 
+// Plain-text value of one Commons extmetadata field (the API
+// sometimes wraps values in HTML). "" when absent.
+function commonsMetaField(p, field) {
+  const info = (p && p.imageinfo && p.imageinfo[0]) || null;
+  const meta = (info && info.extmetadata) || {};
+  const v = meta[field] && meta[field].value;
+  return v ? String(v).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim() : "";
+}
+
+// Licence allowlist for live-searched photos. Only these short
+// licence names are eligible: CC0, Public domain, CC BY and
+// CC BY-SA (any version, incl. ported forms like "CC BY-SA 2.0
+// fr"). Everything else is rejected — GFDL, vague
+// "Attribution", CC BY-NC/ND variants, and blank or unknown
+// licences — as is any photo without a named artist (empty,
+// "Unknown", or a generic placeholder). This keeps every photo
+// the page can show under a licence whose terms are simply
+// "credit the named artist (and share alike for BY-SA)".
+function commonsLicenseAllowed(license, artist) {
+  const lic = String(license || "").trim();
+  const who = String(artist || "").trim();
+  if (!lic || !who) { return false; }
+  if (/^(unknown|unknown author|anonymous|wikimedia commons contributor|wikipedia contributors)$/i.test(who)) {
+    return false;
+  }
+  return /^(cc0|public domain|cc by(?: \d+(?:\.\d+)?)?(?: [a-z]{2})?|cc by-sa(?: \d+(?:\.\d+)?)?(?: [a-z]{2})?)$/i.test(lic);
+}
+
 // Is this Commons result a usable exterior photo of the aircraft?
-// Rejects diagrams, close-ups, cockpits, interiors and odd shapes.
+// Rejects diagrams, close-ups, cockpits, interiors and odd shapes,
+// and anything outside the licence allowlist above.
 function usableCommonsPhoto(p) {
   const info = (p && p.imageinfo && p.imageinfo[0]) || null;
   if (!info || !info.thumburl) { return false; }
@@ -2140,6 +2180,8 @@ function usableCommonsPhoto(p) {
   for (const word of bad) { if (title.indexOf(word) !== -1) { return false; } }
   const ratio = info.width / info.height;
   if (!(ratio >= 1.2 && ratio <= 3.5)) { return false; }  // landscape side view
+  if (!commonsLicenseAllowed(commonsMetaField(p, "LicenseShortName"),
+                             commonsMetaField(p, "Artist"))) { return false; }
   return true;
 }
 
@@ -2148,32 +2190,34 @@ function usableCommonsPhoto(p) {
 // metadata carries.
 function commonsPhotoFromRecord(p) {
   const info = p.imageinfo[0];
-  const meta = info.extmetadata || {};
-  function plain(field) {
-    const v = meta[field] && meta[field].value;
-    return v ? String(v).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim() : "";
-  }
+  // Only ever called on a record usableCommonsPhoto accepted, so
+  // artist and licence are present and allowlisted — no generic
+  // placeholder credit and no blank licence can reach the page.
   return {
     thumb: info.thumburl,
     page: info.descriptionurl,
-    artist: plain("Artist") || "Wikimedia Commons contributor",
-    license: plain("LicenseShortName") || "",
+    artist: commonsMetaField(p, "Artist"),
+    license: commonsMetaField(p, "LicenseShortName"),
     source: "commons",
   };
 }
 
-// Live Commons search for this type name — now checks up to 12
+// Live Commons search for this type name — checks up to 24
 // results and picks the BEST usable one, not the first: larger
 // images win, and a landscape ratio near 1.8 (a classic side
-// view) wins over a very wide or nearly square shot. If Commons
-// has nothing usable, the Wikipedia article photo is tried next.
+// view) wins over a very wide or nearly square shot. The pool
+// was 12 before the licence allowlist; it is 24 now so that
+// rejecting GFDL / vague / unlicensed results does not starve
+// the search — still one request, same scoring. If Commons has
+// nothing eligible, this returns null and the panel shows the
+// honest no-photo line (no Wikipedia fallback: see above).
 // Returns a photo object, or null. Never throws.
 function searchCommonsPhoto(term) {
   if (!term || typeof fetch !== "function") { return Promise.resolve(null); }
   const key = term.toLowerCase();
   if (key in photoCache) { return Promise.resolve(photoCache[key] || null); }
   const url = "https://commons.wikimedia.org/w/api.php?action=query&format=json"
-    + "&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=" + encodeURIComponent(term)
+    + "&generator=search&gsrnamespace=6&gsrlimit=24&gsrsearch=" + encodeURIComponent(term)
     + "&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=500"
     + "&iiextmetadatafilter=LicenseShortName|Artist";
   return fetch(url, { headers: { "Accept": "application/json" } })
@@ -2199,38 +2243,12 @@ function searchCommonsPhoto(term) {
         photoCache[key] = photo;
         return photo;
       }
-      // Commons had nothing usable — try the Wikipedia article
-      // photo for this aircraft type (the summary API's image).
-      return searchWikipediaPhoto(term).then(function (wikiPhoto) {
-        photoCache[key] = wikiPhoto || false;
-        return wikiPhoto;
-      });
+      // Commons had nothing eligible under the allowlist.
+      // No fallback photo: the panel shows the no-photo line.
+      photoCache[key] = false;
+      return null;
     })
     .catch(function () { photoCache[key] = false; return null; });
-}
-
-// Wikipedia article-photo fallback: the REST summary for the
-// aircraft type's article usually carries a lead image. Returns
-// a photo object, or null. Never throws.
-function searchWikipediaPhoto(term) {
-  const url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(term);
-  return fetch(url, { headers: { "Accept": "application/json" } })
-    .then(function (r) { if (!r.ok) { return null; } return r.json(); })
-    .then(function (data) {
-      if (!data) { return null; }
-      const img = (data.originalimage && data.originalimage.source)
-        || (data.thumbnail && data.thumbnail.source);
-      if (!img) { return null; }
-      return {
-        thumb: img,
-        page: (data.content_urls && data.content_urls.desktop && data.content_urls.desktop.page)
-          || ("https://en.wikipedia.org/wiki/" + encodeURIComponent(term)),
-        artist: "Wikipedia contributors",
-        license: "",
-        source: "wikipedia",
-      };
-    })
-    .catch(function () { return null; });
 }
 
 // Render a photo (or the no-photo line) into the detail panel.
@@ -2278,7 +2296,7 @@ function renderPhoto(photo, ac, token, triedLive, term) {
   link.href = photo.page;
   link.target = "_blank";
   link.rel = "noopener";
-  link.textContent = photo.source === "wikipedia" ? "Wikipedia" : "Wikimedia Commons";
+  link.textContent = "Wikimedia Commons";
   cap.appendChild(link);
   figure.appendChild(cap);
   box.appendChild(figure);
